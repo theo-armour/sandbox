@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="revised" content="2026-12-01 23:33">
+<title>GubGub</title>
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.4.1/dist/purify.min.js"></script>
+<style>
+:root {
+  --bg: #ffffff;
+  --panel: #f5f5f2;
+  --text: #222222;
+  --muted: #777777;
+  --link: #0b61a4;
+  --border: #d8d8d2;
+  --active: #ffe9a8;
+  --gap: 0.6rem;
+  --font: ui-monospace, Consolas, "Cascadia Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1b1b1b;
+    --panel: #242424;
+    --text: #dddddd;
+    --muted: #999999;
+    --link: #7ab8ea;
+    --border: #3a3a3a;
+    --active: #5a4a12;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--text); display: flex; flex-direction: column; font: 14px/1.5 var(--font); }
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+header { align-items: center; border-bottom: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 0.2rem var(--gap); padding: 0.3rem var(--gap); }
+header h1 { font-size: 1.1rem; margin: 0; }
+header h1 a { color: inherit; }
+input, button { font: inherit; padding: 0.1rem 0.4rem; }
+#profile { border-bottom: 1px solid var(--border); display: flex; gap: var(--gap); padding: var(--gap); }
+#profile .bio { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+#profile:empty { display: none; }
+#tokenBox summary { cursor: pointer; }
+#tokenBox[open] { width: 100%; }
+#tokenInput { margin-top: 0.2rem; width: 100%; }
+#rate { color: var(--muted); font-size: 0.85em; }
+#profile img { border-radius: 50%; height: 40px; width: 40px; }
+#profile small { color: var(--muted); display: block; }
+/* The left column takes the width set by dragging the column divider, but always leaves room for the content */
+main { display: grid; flex: 1; grid-template-columns: min(var(--side-width, clamp(180px, 35%, 320px)), calc(100% - 150px)) 6px 1fr; min-height: 0; }
+main > section { overflow: auto; padding: var(--gap); }
+#side { background: var(--panel); display: flex; flex-direction: column; overflow: hidden; padding: 0; }
+#columnDivider { cursor: col-resize; }
+#repos, #tree { flex: 1; min-height: 0; overflow: auto; padding: var(--gap); }
+#tree { min-height: 4rem; }
+#tree:empty { display: none; }
+/* When a repo is open, the repos panel takes the height set by dragging the divider */
+#repos:has(~ #tree:not(:empty)) { flex: 0 1 var(--repos-height, 33%); }
+#divider { cursor: row-resize; flex: 0 0 6px; }
+#divider, #columnDivider { background: var(--border); touch-action: none; }
+#divider:hover, #columnDivider:hover { background: var(--muted); }
+#divider:has(+ #tree:empty) { display: none; }
+#sideFoot { align-items: center; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; justify-content: space-between; padding: 0.3rem var(--gap); }
+#repos a, #tree a { display: block; overflow: hidden; padding: 0.1rem 0.3rem; text-overflow: ellipsis; white-space: nowrap; }
+a.active { background: var(--active); }
+.tag { color: var(--muted); font-size: 0.8em; }
+details > div { padding-left: 1rem; }
+summary { cursor: pointer; padding: 0.1rem 0.3rem; }
+#content img { max-width: 100%; }
+#content iframe.preview { background: #ffffff; border: 1px solid var(--border); height: calc(100% - 3.5rem); min-height: 300px; width: 100%; }
+#content pre { margin: 0; white-space: pre-wrap; word-break: break-word; }
+#content .markdown pre { background: var(--panel); padding: var(--gap); }
+.muted { color: var(--muted); }
+@media (max-width: 500px) {
+  body { height: auto; }
+  header { background: var(--bg); position: sticky; top: 0; z-index: 1; }
+  main { display: block; }
+  #columnDivider { display: none; }
+  main > section { border-bottom: 1px solid var(--border); max-height: 40vh; }
+  main > #content { max-height: none; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <h1><a id="titleLink" href="" title="Reload this page">🐷 GubGub</a></h1>
+  <form id="userForm">
+    <input id="userInput" type="text" placeholder="GitHub user or org" autocomplete="off" spellcheck="false" list="users"
+      title="Type a name and press Enter, or pick one you used before">
+    <datalist id="users"></datalist>
+  </form>
+</header>
+
+<main>
+  <section id="side">
+    <div id="profile"></div>
+    <div id="repos"></div>
+    <div id="divider" title="Drag to resize the panels"></div>
+    <div id="tree"></div>
+    <footer id="sideFoot">
+      <details id="tokenBox">
+        <summary id="tokenLabel">🔑 Token</summary>
+        <input id="tokenInput" type="password" placeholder="GitHub access token" autocomplete="off" spellcheck="false"
+          title="Optional. Raises the limit from 60 to 5,000 API calls an hour. Saved in this browser only.">
+      </details>
+      <span id="rate"></span>
+    </footer>
+  </section>
+  <div id="columnDivider" title="Drag to resize the columns"></div>
+  <section id="content"><p class="muted">Enter a GitHub user or organization name.</p></section>
+</main>
+
+<script>
+// Everything the page knows, in one place
+const state = { user: '', profile: null, repos: [], repo: '', branch: '', tree: [], trees: {}, entry: null, showSource: false };
+
+const settings = { lastUser: 'theo-armour', users: [], token: '', reposHeight: 0, sideWidth: 0 };
+
+const MAX_USERS = 20;
+
+const IMAGE_TYPES = [ 'png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'ico', 'bmp' ];
+const MARKDOWN_TYPES = [ 'md', 'markdown' ];
+const HTML_TYPES = [ 'html', 'htm' ];
+const BINARY_TYPES = [ 'zip', 'gz', 'tar', '7z', 'exe', 'dll', 'bin', 'woff', 'woff2', 'ttf', 'otf',
+  'mp3', 'mp4', 'mov', 'wav', 'ogg', 'webm', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'glb', 'psd' ];
+const MAX_TEXT_BYTES = 500000;
+
+const $ = ( id ) => document.getElementById( id );
+
+const loadSettings = () => {
+  try { Object.assign( settings, JSON.parse( localStorage.getItem( 'gubgubSettings' ) ) ); } catch ( error ) { /* keep defaults */ }
+};
+
+const saveSettings = () => {
+  try { localStorage.setItem( 'gubgubSettings', JSON.stringify( settings ) ); } catch ( error ) { /* storage blocked */ }
+};
+
+// Make text safe to put inside HTML
+const escapeHtml = ( text ) => String( text ?? '' )
+  .replace( /&/g, '&amp;' ).replace( /</g, '&lt;' ).replace( />/g, '&gt;' ).replace( /"/g, '&quot;' );
+
+const encodePath = ( path ) => path.split( '/' ).map( encodeURIComponent ).join( '/' );
+
+const extensionOf = ( path ) => path.includes( '.' ) ? path.split( '.' ).pop().toLowerCase() : '';
+
+const hashFor = ( repo, path ) => '#' + encodePath( [ state.user, repo, path ].filter( Boolean ).join( '/' ) );
+
+// The root of the current repo on the raw file server (costs no API calls)
+const rawRoot = () => `https://raw.githubusercontent.com/${ state.user }/${ state.repo }/${ state.branch }/`;
+
+// The same repo root on the jsDelivr CDN, which sends files with their real types (CSS as CSS, PDF as PDF)
+const cdnRoot = () => `https://cdn.jsdelivr.net/gh/${ state.user }/${ state.repo }@${ encodeURIComponent( state.branch ) }/`;
+
+const githubUrl =( path ) => `https://github.com/${ state.user }/${ state.repo }/blob/${ state.branch }/${ encodePath( path ) }`;
+
+const showMessage = ( text ) => { $( 'content' ).innerHTML = `<p class="muted">${ escapeHtml( text ) }</p>`; };
+
+// One call to the GitHub API: 60 calls an hour without a token, 5,000 with one
+const api = async ( path ) => {
+  const headers = settings.token ? { Authorization: `Bearer ${ settings.token }` } : {};
+  const response = await fetch( `https://api.github.com/${ path }`, { headers } );
+  const remaining = response.headers.get( 'x-ratelimit-remaining' );
+  if ( remaining !== null ) { $( 'rate' ).textContent = `${ Number( remaining ).toLocaleString() } API calls left`; }
+  if ( response.ok ) { return response.json(); }
+  if ( response.status === 401 ) { throw new Error( 'GitHub rejected the access token. Check it, or clear the 🔑 Token box.' ); }
+  if ( remaining === '0' ) {
+    const reset = new Date( response.headers.get( 'x-ratelimit-reset' ) * 1000 );
+    const hint = settings.token ? '' : ' Or add an access token (🔑 Token) for 5,000 calls an hour.';
+    throw new Error( `GitHub rate limit reached. Try again after ${ reset.toLocaleTimeString() }.${ hint }` );
+  }
+  if ( response.status === 404 ) { throw new Error( `Not found: ${ path }` ); }
+  if ( response.status === 409 ) { throw new Error( 'This repository is empty.' ); }
+  throw new Error( `GitHub error ${ response.status }` );
+};
+
+// ---------- user: profile + repo list ----------
+
+const fetchAllRepos = async ( user ) => {
+  const repos = [];
+  for ( let page = 1; page <= 10; page++ ) {
+    const batch = await api( `users/${ user }/repos?per_page=100&sort=pushed&page=${ page }` );
+    repos.push( ...batch );
+    if ( batch.length < 100 ) { break; }
+  }
+  return repos;
+};
+
+const renderProfile = () => {
+  const p = state.profile;
+  const blog = p.blog ? ( /^https?:\/\//.test( p.blog ) ? p.blog : `https://${ p.blog }` ) : '';
+  const facts = [
+    p.type === 'Organization' ? '🏢 organization' : '',
+    p.location ? `📍 ${ escapeHtml( p.location ) }` : '',
+    `📦 ${ p.public_repos } repos`,
+    `👥 ${ p.followers } followers`,
+    blog ? `<a href="${ escapeHtml( blog ) }" target="_blank" rel="noopener">${ escapeHtml( p.blog ) }</a>` : ''
+  ].filter( Boolean ).join( ' · ' );
+  $( 'profile' ).innerHTML = `
+    <img src="${ escapeHtml( p.avatar_url ) }" alt="">
+    <div>
+      <a href="${ escapeHtml( p.html_url ) }" target="_blank" rel="noopener"><b>${ escapeHtml( p.name || p.login ) }</b></a>
+      <span class="muted">@${ escapeHtml( p.login ) }</span>
+      <div class="bio" title="${ escapeHtml( p.bio || p.description ) }">${ escapeHtml( p.bio || p.description ) }</div>
+      <small>${ facts }</small>
+    </div>`;
+};
+
+const renderRepos = () => {
+  $( 'repos' ).innerHTML = state.repos.map( ( repo ) => `
+    <a href="${ hashFor( repo.name, '' ) }" data-repo="${ escapeHtml( repo.name ) }" title="${ escapeHtml( repo.description ) }">
+      📦 ${ escapeHtml( repo.name ) }
+      <span class="tag">${ repo.fork ? 'fork ' : '' }${ repo.archived ? 'archived ' : '' }${ repo.stargazers_count ? '★' + repo.stargazers_count : '' }</span>
+    </a>` ).join( '' ) || '<p class="muted">No public repositories.</p>';
+};
+
+// The users and orgs picked so far, as the dropdown list of the name box
+const renderUsers = () => {
+  $( 'users' ).innerHTML = settings.users.map( ( user ) => `<option value="${ escapeHtml( user ) }">` ).join( '' );
+};
+
+// Add a user to the remembered list; the oldest drops off when the list is full
+const rememberUser = ( user ) => {
+  if ( !settings.users.includes( user ) ) { settings.users = [ ...settings.users, user ].slice( -MAX_USERS ); }
+  settings.lastUser = user;
+  saveSettings();
+  renderUsers();
+};
+
+const loadUser = async ( user ) => {
+  state.user = '';
+  state.repo = '';
+  state.trees = {};
+  $( 'profile' ).innerHTML = '';
+  $( 'repos' ).innerHTML = '';
+  $( 'tree' ).innerHTML = '';
+  showMessage( `Loading ${ user }…` );
+  state.profile = await api( `users/${ user }` );
+  state.repos = await fetchAllRepos( user );
+  state.user = state.profile.login;
+  rememberUser( state.user );
+  $( 'userInput' ).value = state.user;
+  document.title = `${ state.user } · GubGub`;
+  renderProfile();
+  renderRepos();
+};
+
+// ---------- repo: folders and files ----------
+
+// Turn GitHub's flat list of paths into nested folders
+const nestTree = ( entries ) => {
+  const root = { folders: {}, files: [] };
+  entries.filter( ( entry ) => entry.type === 'blob' ).forEach( ( entry ) => {
+    const parts = entry.path.split( '/' );
+    const name = parts.pop();
+    let folder = root;
+    parts.forEach( ( part ) => {
+      folder.folders[ part ] = folder.folders[ part ] || { folders: {}, files: [] };
+      folder = folder.folders[ part ];
+    } );
+    folder.files.push( { name, path: entry.path } );
+  } );
+  return root;
+};
+
+const renderFolder = ( folder ) => {
+  const folders = Object.keys( folder.folders ).sort().map( ( name ) => `
+    <details><summary>📁 ${ escapeHtml( name ) }</summary><div>${ renderFolder( folder.folders[ name ] ) }</div></details>` );
+  const files = folder.files.map( ( file ) => `
+    <a href="${ hashFor( state.repo, file.path ) }" data-path="${ escapeHtml( file.path ) }">📄 ${ escapeHtml( file.name ) }</a>` );
+  return folders.concat( files ).join( '' );
+};
+
+const loadRepo = async ( repo ) => {
+  state.repo = '';
+  state.tree = [];
+  $( 'tree' ).innerHTML = '';
+  if ( !repo ) { return; }
+  showMessage( `Loading ${ repo }…` );
+  const known = state.repos.find( ( item ) => item.name.toLowerCase() === repo.toLowerCase() );
+  const info = known || await api( `repos/${ state.user }/${ repo }` );
+  // Keep each repo's file list, so closing and reopening it costs no API call
+  const data = state.trees[ info.name ] || await api( `repos/${ state.user }/${ info.name }/git/trees/${ info.default_branch }?recursive=1` );
+  state.trees[ info.name ] = data;
+  state.repo = info.name;
+  state.branch = info.default_branch;
+  state.tree = data.tree;
+  const warning = data.truncated ? '<p class="muted">⚠️ Very large repo: this list is incomplete.</p>' : '';
+  $( 'tree' ).innerHTML = warning + renderFolder( nestTree( state.tree ) );
+};
+
+// ---------- file: content ----------
+
+// Point relative images and links in a Markdown file at the right place
+const fixRelativeUrls = ( container, fileUrl ) => {
+  container.querySelectorAll( 'img[src]' ).forEach( ( img ) => {
+    img.src = new URL( img.getAttribute( 'src' ), fileUrl ).href;
+  } );
+  container.querySelectorAll( 'a[href]' ).forEach( ( link ) => {
+    const href = link.getAttribute( 'href' );
+    if ( href.startsWith( '#' ) ) { return; }
+    const url = new URL( href, fileUrl ).href;
+    const inRepo = url.startsWith( rawRoot() );
+    link.href = inRepo ? hashFor( state.repo, decodeURIComponent( url.slice( rawRoot().length ).split( /[?#]/ )[ 0 ] ) ) : url;
+    if ( !inRepo ) { link.target = '_blank'; link.rel = 'noopener'; }
+  } );
+};
+
+// Give a previewed HTML page a <base>, so its relative CSS, scripts and images load from the repo.
+// jsDelivr is used because GitHub's raw server sends every file as plain text, which browsers refuse as CSS or script.
+const withBase = ( html, path ) => {
+  const base = `<base href="${ cdnRoot() + encodePath( path ) }">`;
+  const hasHead = /<head[^>]*>/i.test( html );
+  return hasHead ? html.replace( /<head[^>]*>/i, ( tag ) => tag + base ) : base + html;
+};
+
+const renderFile = async ( entry ) => {
+  const content = $( 'content' );
+  const url = rawRoot() + encodePath( entry.path );
+  const type = extensionOf( entry.path );
+  const heading = `<p class="muted">📄 ${ escapeHtml( entry.path ) } · ${ entry.size.toLocaleString() } bytes ·
+    <a href="${ githubUrl( entry.path ) }" target="_blank" rel="noopener">GitHub</a> ·
+    <a href="${ url }" target="_blank" rel="noopener">raw</a>
+    ${ HTML_TYPES.includes( type ) ? `· <a href="" id="sourceToggle">${ state.showSource ? 'show page' : 'show source' }</a>` : '' }</p>`;
+
+  if ( IMAGE_TYPES.includes( type ) ) {
+    content.innerHTML = `${ heading }<img src="${ url }" alt="${ escapeHtml( entry.path ) }">`;
+    return;
+  }
+  // GitHub's raw server sends a PDF as a download; jsDelivr sends it as a PDF the browser can show
+  if ( type === 'pdf' ) {
+    content.innerHTML = `${ heading }<iframe class="preview" src="${ cdnRoot() + encodePath( entry.path ) }"></iframe>`;
+    return;
+  }
+  if ( BINARY_TYPES.includes( type ) || entry.size > MAX_TEXT_BYTES ) {
+    content.innerHTML = `${ heading }<p>This file is not shown here. Use the links above to open it.</p>`;
+    return;
+  }
+
+  const response = await fetch( url );
+  if ( !response.ok ) { throw new Error( `Could not load ${ entry.path } (${ response.status })` ); }
+  const text = await response.text();
+
+  if ( HTML_TYPES.includes( type ) && !state.showSource ) {
+    content.innerHTML = `${ heading }<iframe class="preview" sandbox="allow-scripts allow-forms allow-popups"></iframe>`;
+    content.querySelector( 'iframe' ).srcdoc = withBase( text, entry.path );
+    return;
+  }
+
+  if ( MARKDOWN_TYPES.includes( type ) ) {
+    content.innerHTML = `${ heading }<div class="markdown">${ DOMPurify.sanitize( marked.parse( text ) ) }</div>`;
+    fixRelativeUrls( content.querySelector( '.markdown' ), url );
+    return;
+  }
+  content.innerHTML = `${ heading }<pre></pre>`;
+  content.querySelector( 'pre' ).textContent = text;
+};
+
+// Highlight the current repo and file, and open the folders above the file
+const markActive = ( path ) => {
+  document.querySelectorAll( '#side a.active' ).forEach( ( link ) => link.classList.remove( 'active' ) );
+  const links = [ ...document.querySelectorAll( '#repos a, #tree a' ) ];
+  const repoLink = links.find( ( link ) => link.dataset.repo === state.repo );
+  const fileLink = links.find( ( link ) => link.dataset.path === path );
+  if ( repoLink ) { repoLink.classList.add( 'active' ); }
+  if ( fileLink ) {
+    fileLink.classList.add( 'active' );
+    for ( let parent = fileLink.closest( 'details' ); parent; parent = parent.parentElement.closest( 'details' ) ) {
+      parent.open = true;
+    }
+  }
+  if ( repoLink ) { repoLink.scrollIntoView( { block: 'nearest' } ); }
+  if ( fileLink ) { fileLink.scrollIntoView( { block: 'nearest' } ); }
+};
+
+const showFile = async ( path ) => {
+  if ( !state.repo ) {
+    showMessage( `${ state.repos.length } public repositories. Pick one on the left.` );
+    markActive( '' );
+    return;
+  }
+  // No file chosen: show the repo's README when it has one
+  const readme = state.tree.find( ( entry ) => /^readme(\.md|\.markdown|\.txt)?$/i.test( entry.path ) );
+  const entry = path ? state.tree.find( ( item ) => item.path === path ) : readme;
+  markActive( entry ? entry.path : '' );
+  if ( !entry ) { showMessage( path ? `Not found: ${ path }` : 'No README. Pick a file from the list.' ); return; }
+  if ( entry.type !== 'blob' ) { showMessage( `${ entry.path } is a folder. Pick a file inside it.` ); return; }
+  showMessage( `Loading ${ entry.path }…` );
+  state.entry = entry;
+  await renderFile( entry );
+  $( 'content' ).scrollTop = 0;
+};
+
+// ---------- routing: the hash is #user/repo/path/to/file ----------
+
+const route = async () => {
+  const parts = location.hash.slice( 1 ).split( '/' ).map( decodeURIComponent );
+  const user = parts[ 0 ];
+  const repo = parts[ 1 ] || '';
+  const path = parts.slice( 2 ).join( '/' );
+  if ( !user ) { return; }
+  try {
+    if ( user.toLowerCase() !== state.user.toLowerCase() ) { await loadUser( user ); }
+    if ( repo.toLowerCase() !== state.repo.toLowerCase() ) { await loadRepo( repo ); }
+    await showFile( path );
+  } catch ( error ) {
+    showMessage( error.message );
+  }
+};
+
+// Switch an HTML file between the working page and its source
+const onContentClick = ( event ) => {
+  if ( event.target.id !== 'sourceToggle' ) { return; }
+  event.preventDefault();
+  state.showSource = !state.showSource;
+  renderFile( state.entry ).catch( ( error ) => showMessage( error.message ) );
+};
+
+const goToUser = ( user ) => {
+  const hash = '#' + encodeURIComponent( user );
+  if ( location.hash === hash ) { route(); } else { location.hash = hash; }
+  $( 'userInput' ).blur();
+};
+
+const onSubmit = ( event ) => {
+  event.preventDefault();
+  const user = $( 'userInput' ).value.trim();
+  if ( user ) { goToUser( user ); }
+};
+
+// Picking a name from the dropdown list loads it straight away; typing waits for Enter
+const onUserInput = ( event ) => {
+  const typed = event.inputType && event.inputType !== 'insertReplacementText';
+  const user = $( 'userInput' ).value;
+  if ( !typed && settings.users.includes( user ) ) { goToUser( user ); }
+};
+
+// The list only shows names that match the box, so empty the box to show them all
+const onUserFocus = () => { $( 'userInput' ).value = ''; };
+
+const onUserBlur = () => {
+  if ( !$( 'userInput' ).value ) { $( 'userInput' ).value = state.user || settings.lastUser; }
+};
+
+// Clicking the repo that is already open closes it
+const onRepoClick = ( event ) => {
+  const link = event.target.closest( 'a[data-repo]' );
+  if ( !link || link.dataset.repo !== state.repo ) { return; }
+  event.preventDefault();
+  location.hash = hashFor( '', '' );
+};
+
+// ---------- the draggable dividers: between the two columns, and between the repos and folders panels ----------
+
+const applySizes = () => {
+  if ( settings.sideWidth ) { document.body.style.setProperty( '--side-width', `${ settings.sideWidth }px` ); }
+  if ( settings.reposHeight ) { document.body.style.setProperty( '--repos-height', `${ settings.reposHeight }px` ); }
+};
+
+// Capturing the pointer keeps the drag going even when the mouse leaves the thin divider
+const onDividerDown = ( event ) => {
+  event.preventDefault();
+  event.currentTarget.setPointerCapture( event.pointerId );
+};
+
+const onDividerMove = ( event ) => {
+  if ( !$( 'divider' ).hasPointerCapture( event.pointerId ) ) { return; }
+  const top = $( 'repos' ).getBoundingClientRect().top;
+  const most = $( 'sideFoot' ).getBoundingClientRect().top - top - 80;
+  settings.reposHeight = Math.round( Math.max( 40, Math.min( event.clientY - top, most ) ) );
+  applySizes();
+};
+
+const onColumnMove = ( event ) => {
+  if ( !$( 'columnDivider' ).hasPointerCapture( event.pointerId ) ) { return; }
+  settings.sideWidth = Math.round( Math.max( 150, Math.min( event.clientX, window.innerWidth - 150 ) ) );
+  applySizes();
+};
+
+const renderTokenLabel = () => {
+  $( 'tokenLabel' ).textContent = settings.token ? '🔑 Token ✓' : '🔑 Token';
+};
+
+// Save the token when the box changes; an empty box removes it
+const onTokenChange = () => {
+  settings.token = $( 'tokenInput' ).value.trim();
+  saveSettings();
+  renderTokenLabel();
+  $( 'tokenBox' ).open = false;
+};
+
+const onTitleClick = ( event ) => {
+  event.preventDefault();
+  location.reload();
+};
+
+const init = () => {
+  loadSettings();
+  $( 'userInput' ).value = settings.lastUser;
+  $( 'tokenInput' ).value = settings.token;
+  renderTokenLabel();
+  renderUsers();
+  applySizes();
+  if ( !location.hash ) { location.hash = '#' + encodeURIComponent( settings.lastUser ); return; }
+  route();
+};
+
+$( 'titleLink' ).addEventListener( 'click', onTitleClick );
+$( 'repos' ).addEventListener( 'click', onRepoClick );
+$( 'userInput' ).addEventListener( 'input', onUserInput );
+$( 'userInput' ).addEventListener( 'focus', onUserFocus );
+$( 'userInput' ).addEventListener( 'blur', onUserBlur );
+$( 'divider' ).addEventListener( 'pointerdown', onDividerDown );
+$( 'divider' ).addEventListener( 'pointermove', onDividerMove );
+$( 'divider' ).addEventListener( 'pointerup', saveSettings );
+$( 'columnDivider' ).addEventListener( 'pointerdown', onDividerDown );
+$( 'columnDivider' ).addEventListener( 'pointermove', onColumnMove );
+$( 'columnDivider' ).addEventListener( 'pointerup', saveSettings );
+$( 'tokenInput' ).addEventListener( 'change', onTokenChange );
+$( 'content' ).addEventListener( 'click', onContentClick );
+$( 'userForm' ).addEventListener( 'submit', onSubmit );
+window.addEventListener( 'hashchange', route );
+init();
+</script>
+</body>
+</html>
