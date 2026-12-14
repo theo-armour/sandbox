@@ -18,6 +18,7 @@
 * [Monica Anderson](https://substack.com/@zerothprinciples)
 * [Nate Jones](https://substack.com/@natesnewsletter)
 * [Nathan Warren](https://substack.com/@worksinprogress "Works in Progress")
+* [OpinionAI](https://substack.com/@opinionai)
 * [Scott Alexander](https://substack.com/@astralcodexten)
 * [Simon Willison](https://substack.com/@simonw)
 * [Zvi Mowshowitz](https://substack.com/@thezvi)
