@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="revised" content="2026-12-16 01:46">
+  <title>Substack Reader</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: light-dark(#fbfaf7, #1b1c1e);
+      --panel: light-dark(#f0eee8, #242629);
+      --fg: light-dark(#222, #ddd);
+      --muted: light-dark(#666, #9a9a9a);
+      --line: light-dark(#dcd8ce, #3a3d41);
+      --accent: light-dark(#b3440e, #ff9a63);
+      --font: Consolas, Menlo, "Liberation Mono", monospace;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font: 16px/1.5 var(--font);
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.25rem 1rem;
+      padding: 0.75rem 1rem;
+      border-bottom: 1px solid var(--line);
+    }
+
+    h1 { margin: 0; font-size: 1.25rem; }
+
+    #status { flex: 1; color: var(--muted); font-size: 0.875rem; }
+
+    button {
+      background: none;
+      border: 1px solid var(--line);
+      border-radius: 0.35rem;
+      padding: 0.3rem 0.7rem;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+    }
+
+    button:hover { border-color: var(--accent); }
+    button:disabled { opacity: 0.6; cursor: wait; }
+
+    .layout { display: grid; grid-template-columns: 17rem minmax(0, 1fr); }
+
+    nav {
+      position: sticky;
+      top: 0;
+      align-self: start;
+      max-height: 100vh;
+      overflow-y: auto;
+      padding: 0.75rem;
+    }
+
+    nav button {
+      display: flex;
+      justify-content: space-between;
+      gap: 0.5rem;
+      width: 100%;
+      border-color: transparent;
+      text-align: left;
+    }
+
+    nav button[aria-pressed="true"] { background: var(--panel); color: var(--accent); }
+
+    nav small { color: var(--muted); white-space: nowrap; }
+
+    main { max-width: 52rem; padding: 0.75rem 1rem 3rem; }
+
+    article { padding: 0.75rem 0; border-bottom: 1px solid var(--line); }
+
+    article h2 { margin: 0; font-size: 1.05rem; line-height: 1.35; }
+
+    article a { color: var(--fg); text-decoration: none; }
+    article a:hover { color: var(--accent); text-decoration: underline; }
+    /* Posts you have already opened fade back */
+    article a:visited { color: var(--muted); }
+
+    article p { margin: 0.25rem 0 0; overflow-wrap: anywhere; }
+
+    .meta { color: var(--muted); font-size: 0.875rem; }
+
+    @media (max-width: 700px) {
+      .layout { display: block; }
+      nav {
+        position: static;
+        display: flex;
+        overflow-x: auto;
+        border-bottom: 1px solid var(--line);
+      }
+      nav button { width: auto; white-space: nowrap; }
+    }
+  </style>
+</head>
+
+<body>
+  <header>
+    <h1>📰 Substack Reader</h1>
+    <span id="status" role="status"></span>
+    <button id="refresh" type="button">Refresh</button>
+  </header>
+
+  <div class="layout">
+    <nav id="feeds" aria-label="Feeds"></nav>
+    <main id="posts"></main>
+  </div>
+
+  <script>
+    // To add a Substack, add a line here: its name and its address.
+    const FEEDS = [
+      { name: "The Algorithmic Bridge", site: "https://www.thealgorithmicbridge.com" },
+      { name: "Astral Codex Ten", site: "https://www.astralcodexten.com" },
+      { name: "Jack Ohman's You Betcha!", site: "https://jackohman.substack.com" },
+      { name: "KK", site: "https://kevinkelly.substack.com" },
+      { name: "Lorenzo's Substack", site: "https://lorenzolucchesi.substack.com" },
+      { name: "Nate’s Substack", site: "https://natesnewsletter.substack.com" },
+      { name: "Opinion AI", site: "https://opinionai.substack.com" },
+      { name: "Paul Krugman", site: "https://paulkrugman.substack.com" },
+      { name: "Recomendo", site: "https://www.recomendo.com" },
+      { name: "Slow Boring", site: "https://www.slowboring.com" },
+      { name: "WESTENBERG", site: "https://www.joanwestenberg.com" },
+    ];
+
+    // Browsers may not read Substack feeds directly, so this free service
+    // fetches each one and returns it as JSON.
+    const RELAY = "https://api.rss2json.com/v1/api.json?rss_url=";
+    const STORAGE_KEY = "substack-reader";
+    const REFRESH_MS = 30 * 60 * 1000;
+    const SUMMARY_LENGTH = 280;
+    const MAX_TRIES = 2;
+    const RETRY_MS = 4000;
+
+    const statusEl = document.getElementById( "status" );
+    const refreshEl = document.getElementById( "refresh" );
+    const feedsEl = document.getElementById( "feeds" );
+    const postsEl = document.getElementById( "posts" );
+
+    // selected: a feed's site, or "" for all. posts: site -> its posts.
+    const loadState = () => {
+      const empty = { selected: "", fetchedAt: 0, posts: {} };
+      try {
+        return { ...empty, ...JSON.parse( localStorage.getItem( STORAGE_KEY ) ) };
+      } catch ( err ) {
+        return empty;
+      }
+    };
+
+    const state = loadState();
+    const failedSites = new Set();
+
+    const saveState = () => {
+      try {
+        localStorage.setItem( STORAGE_KEY, JSON.stringify( state ) );
+      } catch ( err ) {
+        console.warn( "Could not save posts", err );
+      }
+    };
+
+    // Feed text is HTML: keep only the words.
+    const textFromHtml = ( html ) => {
+      const doc = new DOMParser().parseFromString( html || "", "text/html" );
+      return doc.body.textContent.replace( /\s+/g, " " ).trim();
+    };
+
+    const shorten = ( text ) => text.length > SUMMARY_LENGTH
+      ? `${ text.slice( 0, SUMMARY_LENGTH ).trim() }…`
+      : text;
+
+    const toPost = ( item ) => ({
+      title: textFromHtml( item.title ) || "Untitled",
+      link: item.link,
+      summary: shorten( textFromHtml( item.description ) ),
+      // The relay sends "2026-12-16 09:00:00", in UTC
+      time: Date.parse( `${ item.pubDate.replace( " ", "T" ) }Z` ) || 0,
+    });
+
+    const fetchFeed = async ( feed ) => {
+      try {
+        const response = await fetch( RELAY + encodeURIComponent( `${ feed.site }/feed` ) );
+        const data = await response.json();
+        if ( data.status !== "ok" ) throw new Error( data.message || `HTTP ${ response.status }` );
+        state.posts[ feed.site ] = data.items
+          .filter( ( item ) => /^https?:/.test( item.link ) )
+          .map( toPost );
+        failedSites.delete( feed.site );
+      } catch ( err ) {
+        // Any posts saved earlier stay on show
+        console.warn( feed.name, err );
+        failedSites.add( feed.site );
+      }
+    };
+
+    const formatDate = ( time ) => time
+      ? new Date( time ).toLocaleDateString( "en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" } )
+      : "No date";
+
+    const makeElement = ( tag, text, className = "" ) => {
+      const element = document.createElement( tag );
+      element.textContent = text;
+      element.className = className;
+      return element;
+    };
+
+    const makeFeedButton = ( name, site, note ) => {
+      const button = makeElement( "button", "" );
+      button.type = "button";
+      button.dataset.site = site;
+      button.setAttribute( "aria-pressed", String( state.selected === site ) );
+      button.append( makeElement( "span", name ), makeElement( "small", note ) );
+      return button;
+    };
+
+    const renderFeeds = () => {
+      const buttons = FEEDS.map( ( feed ) => {
+        const count = ( state.posts[ feed.site ] || [] ).length;
+        return makeFeedButton( feed.name, feed.site, failedSites.has( feed.site ) ? "⚠ failed" : String( count ) );
+      } );
+      feedsEl.replaceChildren( makeFeedButton( "All", "", "" ), ...buttons );
+    };
+
+    const makeArticle = ( post ) => {
+      const link = makeElement( "a", post.title );
+      link.href = post.link;
+      link.target = "_blank";
+      link.rel = "noopener";
+      const heading = makeElement( "h2", "" );
+      heading.append( link );
+      const article = makeElement( "article", "" );
+      article.append( heading, makeElement( "div", `${ post.feedName } · ${ formatDate( post.time ) }`, "meta" ) );
+      if ( post.summary ) article.append( makeElement( "p", post.summary ) );
+      return article;
+    };
+
+    const renderPosts = () => {
+      const posts = FEEDS
+        .filter( ( feed ) => !state.selected || feed.site === state.selected )
+        .flatMap( ( feed ) => ( state.posts[ feed.site ] || [] ).map( ( post ) => ({ ...post, feedName: feed.name }) ) )
+        .sort( ( a, b ) => b.time - a.time );
+      const message = refreshEl.disabled ? "Loading…" : "No posts to show. Try Refresh.";
+      postsEl.replaceChildren( ...( posts.length ? posts.map( makeArticle ) : [ makeElement( "p", message, "meta" ) ] ) );
+    };
+
+    const renderStatus = () => {
+      const when = state.fetchedAt ? `Updated ${ new Date( state.fetchedAt ).toLocaleString( "en-US", { dateStyle: "medium", timeStyle: "short" } ) }` : "";
+      const failed = failedSites.size ? `${ failedSites.size } of ${ FEEDS.length } feeds failed` : "";
+      statusEl.textContent = refreshEl.disabled ? "Loading…" : [ when, failed ].filter( Boolean ).join( " · " );
+    };
+
+    const render = () => {
+      renderFeeds();
+      renderPosts();
+      renderStatus();
+    };
+
+    const wait = ( ms ) => new Promise( ( resolve ) => setTimeout( resolve, ms ) );
+
+    // One feed at a time: the relay refuses several new feeds at once.
+    // A feed that fails is tried again after a pause.
+    const refresh = async () => {
+      refreshEl.disabled = true;
+      render();
+      for ( const feed of FEEDS ) {
+        for ( let tries = 1; tries <= MAX_TRIES; tries++ ) {
+          await fetchFeed( feed );
+          if ( !failedSites.has( feed.site ) ) break;
+          if ( tries < MAX_TRIES ) await wait( RETRY_MS );
+        }
+        render();
+      }
+      if ( failedSites.size < FEEDS.length ) state.fetchedAt = Date.now();
+      saveState();
+      refreshEl.disabled = false;
+      render();
+    };
+
+    const selectFeed = ( event ) => {
+      const button = event.target.closest( "button" );
+      if ( !button ) return;
+      state.selected = button.dataset.site;
+      saveState();
+      render();
+      window.scrollTo( 0, 0 );
+      feedsEl.querySelector( '[aria-pressed="true"]' ).focus();
+    };
+
+    const init = () => {
+      // Forget a saved selection whose feed is no longer in the list
+      if ( !FEEDS.some( ( feed ) => feed.site === state.selected ) ) state.selected = "";
+      const isMissingFeed = FEEDS.some( ( feed ) => !state.posts[ feed.site ] );
+      const isStale = Date.now() - state.fetchedAt > REFRESH_MS;
+      if ( isMissingFeed || isStale ) refresh();
+      else render();
+    };
+
+    feedsEl.addEventListener( "click", selectFeed );
+    refreshEl.addEventListener( "click", refresh );
+    init();
+  </script>
+</body>
+
+</html>
