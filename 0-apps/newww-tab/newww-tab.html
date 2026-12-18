@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="revised" content="2026-10-21 20:44">
+  <meta name="revised" content="2026-12-17 18:13">
   <title>NewwwTab</title>
   <link rel="icon" href="./favicon-newww-tab.svg" type="image/svg+xml">
   <style>
@@ -225,6 +225,14 @@
       cursor: pointer;
     }
 
+    input.rename {
+      flex: 1;
+      min-width: 0;
+      width: 100%;
+      font: inherit;
+      padding: 0 0.2rem;
+    }
+
     #error:empty {
       display: none;
     }
@@ -242,7 +250,7 @@
       </svg>
     </a>
     <a href="" title="Reload">NewwwTab</a>
-    <button id="edit" type="button" title="Edit mode: click a link or section title to edit it">✏️</button>
+    <button id="edit" type="button" title="Edit mode: click a link or section title to rename it. Alt+click opens the data file at that line.">✏️</button>
     <a id="bookmarklet" class="src" title="Drag me to your bookmarks bar. Click the bookmark on any page to copy it as a NewwwTab link."
       href="javascript:(()=>{const t='- '+document.title.split(/ [-|–—] /)[0].trim()+' '+location.href;navigator.clipboard.writeText(t).then(()=>alert('Copied:\n'+t),()=>prompt('Copy this:',t))})()">📌 +NewwwTab</a>
   </h1>
@@ -254,7 +262,15 @@
     const GITHUB_DEV_URL = `https://github.dev/theo-armour/sandbox/blob/main/0-apps/newww-tab/${ DATA_URL }`;
     const isLocal = location.protocol === 'file:';
     const HOVER_DELAY = 300; // ms before a hovered section opens
-    const state = { editing: false, hoverTimer: null };
+    // Renames are committed to the data file on GitHub through this address
+    const API_URL = `https://api.github.com/repos/theo-armour/sandbox/contents/0-apps/newww-tab/${ DATA_URL }`;
+    const BRANCH = 'main';
+    const SETTINGS_KEY = 'newwwtab-settings';
+    const state = { editing: false, hoverTimer: null, lines: [] };
+    const settings = { token: '' }; // a GitHub token, kept in this browser only
+
+    const loadSettings = () => Object.assign( settings, JSON.parse( localStorage.getItem( SETTINGS_KEY ) || '{}' ) );
+    const saveSettings = () => localStorage.setItem( SETTINGS_KEY, JSON.stringify( settings ) );
 
     // Opens the data file at a line: in VS Code when local, in github.dev on the web
     const editUrl = ( line = 1 ) => isLocal
@@ -385,7 +401,9 @@
           det.open = sec.open;
 
           const sum = document.createElement( 'summary' );
-          sum.textContent = sec.title;
+          const titleEl = document.createElement( 'span' );
+          titleEl.textContent = sec.title;
+          sum.appendChild( titleEl );
           sum.dataset.line = sec.line;
           sum.addEventListener( 'mouseenter', onSummaryEnter );
           det.addEventListener( 'mouseleave', onSectionLeave );
@@ -397,6 +415,7 @@
           for ( const it of sec.items ) {
             const li = document.createElement( 'li' );
             li.dataset.line = it.line;
+            li.dataset.url = it.url || '';
 
             if ( it.ghUrl ) {
               const gh = document.createElement( 'a' );
@@ -438,11 +457,41 @@
       document.getElementById( 'error' ).textContent = msg;
     };
 
+    // Talks to GitHub about the data file. A token GitHub turns away is forgotten, so the next save asks again.
+    const github = async ( options = {} ) => {
+      const res = await fetch( `${ API_URL }?ref=${ BRANCH }`, {
+        cache: 'no-store',
+        ...options,
+        headers: { Authorization: `Bearer ${ settings.token }`, Accept: options.accept || 'application/vnd.github+json' }
+      } );
+      if ( res.ok ) return res;
+      if ( [ 401, 403, 404 ].includes( res.status ) ) {
+        settings.token = '';
+        saveSettings();
+      }
+      const detail = await res.json().catch( () => ( {} ) );
+      throw new Error( `GitHub said ${ res.status }: ${ detail.message || 'no details' }` );
+    };
+
+    // With a token, read the newest data straight from GitHub; otherwise (or if that fails) the copy beside this page
+    const loadText = async () => {
+      if ( settings.token ) {
+        try {
+          const fresh = await github( { accept: 'application/vnd.github.raw+json' } );
+          return await fresh.text();
+        } catch ( err ) {
+          console.warn( err.message );
+        }
+      }
+      const res = await fetch( DATA_URL );
+      if ( !res.ok ) throw new Error( `Fetch ${ DATA_URL } failed: ${ res.status }` );
+      return res.text();
+    };
+
     const init = async () => {
       try {
-        const res = await fetch( DATA_URL );
-        if ( !res.ok ) throw new Error( `Fetch ${ DATA_URL } failed: ${ res.status }` );
-        const text = await res.text();
+        const text = await loadText();
+        state.lines = text.split( '\n' );
         const columns = parseMarkdown( text );
         render( columns );
       } catch ( err ) {
@@ -450,14 +499,103 @@
       }
     };
 
-    // In edit mode (or with Alt), clicking a link or section title jumps to its line in the data file.
+    // The first save in a browser asks for a GitHub token and remembers it
+    const askForToken = () => {
+      if ( settings.token ) return;
+      const token = prompt( 'Paste a GitHub token that can write Contents of theo-armour/sandbox.\nIt is kept in this browser only.' );
+      if ( !token || !token.trim() ) throw new Error( 'No token given.' );
+      settings.token = token.trim();
+      saveSettings();
+    };
+
+    // GitHub sends and receives file contents as base64; these keep emoji and accents intact
+    const fromBase64 = ( b64 ) => new TextDecoder().decode( Uint8Array.from( atob( b64.replace( /\s/g, '' ) ), ch => ch.charCodeAt( 0 ) ) );
+    const toBase64 = ( text ) => btoa( Array.from( new TextEncoder().encode( text ), byte => String.fromCharCode( byte ) ).join( '' ) );
+
+    // Swaps the name inside one line of the data file, leaving the rest of the line untouched
+    const renameInLine = ( line, oldName, newName, url ) => {
+      const urlAt = url ? line.lastIndexOf( url ) : line.length;
+      if ( url && oldName === url ) return line.slice( 0, urlAt ) + newName + ' ' + line.slice( urlAt ); // a bare URL gets a name
+      const at = line.lastIndexOf( oldName, urlAt - oldName.length );
+      if ( at < 0 ) throw new Error( `Could not find "${ oldName }" in its line.` );
+      return line.slice( 0, at ) + newName + line.slice( at + oldName.length );
+    };
+
+    // Commits one changed line of the data file to GitHub. Refuses if that line changed since the page loaded.
+    const saveRename = async ( lineNumber, oldName, newName, url ) => {
+      askForToken();
+      const file = await ( await github() ).json();
+      const lines = fromBase64( file.content ).split( '\n' );
+      const i = lineNumber - 1;
+      if ( lines[ i ] !== state.lines[ i ] ) throw new Error( `${ DATA_URL } has changed on GitHub. Reload the page, then try again.` );
+      lines[ i ] = renameInLine( lines[ i ], oldName, newName, url );
+      await github( {
+        method: 'PUT',
+        body: JSON.stringify( {
+          message: `NewwwTab: rename "${ oldName }" to "${ newName }"`,
+          content: toBase64( lines.join( '\n' ) ),
+          sha: file.sha, // GitHub rejects the commit if the file moved on since we read it
+          branch: BRANCH
+        } )
+      } );
+      state.lines[ i ] = lines[ i ];
+    };
+
+    // Turns a link's text or a section title into a text box. Enter saves; Escape or clicking away cancels.
+    const startRename = ( el ) => {
+      if ( el.querySelector( 'input' ) ) return;
+      const target = el.querySelector( 'a:not(.gh), span' );
+      const oldName = target.textContent;
+      const input = document.createElement( 'input' );
+      input.className = 'rename';
+      input.value = oldName;
+
+      const close = () => {
+        input.removeEventListener( 'blur', close ); // removing a focused box fires blur, which would close it twice
+        target.hidden = false;
+        input.remove();
+      };
+
+      const onKey = async ( event ) => {
+        if ( event.key === 'Escape' ) close();
+        if ( event.key !== 'Enter' ) return;
+        const newName = input.value.trim();
+        close();
+        if ( !newName || newName === oldName ) return;
+        try {
+          await saveRename( Number( el.dataset.line ), oldName, newName, el.dataset.url );
+          target.textContent = newName;
+          showError( '' );
+        } catch ( err ) {
+          showError( `Not saved: ${ err.message }` );
+        }
+      };
+
+      input.addEventListener( 'keydown', onKey );
+      input.addEventListener( 'blur', close );
+      target.hidden = true;
+      target.after( input );
+      input.focus();
+      input.select();
+    };
+
+    // In edit mode, clicking a link or section title renames it; with Alt it jumps to its line in the data file.
     // Otherwise, clicking a hover-opened section title keeps it open instead of closing it.
     const onBoardClick = ( event ) => {
       const el = event.target.closest( '[data-line]' );
       if ( !el ) return;
-      if ( state.editing || event.altKey ) {
+      if ( event.target.tagName === 'INPUT' ) {
+        event.preventDefault(); // typing in a title's text box must not fold the section
+        return;
+      }
+      if ( event.altKey ) {
         event.preventDefault();
         openEditor( el.dataset.line );
+        return;
+      }
+      if ( state.editing ) {
+        event.preventDefault();
+        startRename( el );
         return;
       }
       const peeking = el.closest( 'details[data-peek]' );
@@ -482,6 +620,7 @@
     document.getElementById( 'bookmarklet' ).addEventListener( 'click', onBookmarkletClick );
     document.getElementById( 'board' ).addEventListener( 'click', onBoardClick );
 
+    loadSettings();
     init();
   </script>
 

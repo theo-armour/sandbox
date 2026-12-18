@@ -6,10 +6,19 @@
 
 Links live in `newwwtab-data-default.md`.
 
-* Click ✏️ to turn on edit mode, then click any link or section title to open the data file at that line (VS Code when local, github.dev on the web). Click ✏️ again to go back to normal.
+* Click ✏️ to turn on edit mode, then click any link or section title to rename it. Enter saves to the data file; Escape cancels. Click ✏️ again to go back to normal.
+  * Each rename is a commit to the data file on GitHub, so every browser sees it. Run `git pull` before editing the file by hand.
+  * The first save in a browser asks for a GitHub token. Make one at GitHub → Settings → Developer settings → Fine-grained tokens: repository access "Only select repositories" → `sandbox`; permission Contents → Read and write. The token is kept in that browser's localStorage.
+  * Once a browser has a token, the page reads its links straight from GitHub, so a rename shows at once, without waiting for Pages to rebuild. This is also true of the local copy: hand edits show there after they are pushed.
+* Alt+click a link or section title, in any mode, to open the data file at that line (VS Code when local, github.dev on the web).
 * To add a page: in edit mode, drag **📌 +NewwwTab** to the bookmarks bar (once). On any website, click that bookmark to copy `- Page Title https://url`, then paste it into a section.
 
 ## Changelog
+
+### 2026-12-17
+
+* Edit mode renames in place: click a link or section title, type, Enter. The change is committed to the data file on GitHub, using a token pasted once per browser
+* Alt+click still opens the data file at that line
 
 ### 2026-10-21
 
