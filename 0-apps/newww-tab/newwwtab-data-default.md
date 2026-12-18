@@ -194,7 +194,7 @@
 - g maps https://google.com/maps/
 - g earth https://earth.google.com/web/
 - g mail https://mail.google.com/mail/u/0/?tab=mm#inbox
-- > compose https://mail.google.com/mail/?view=cm&fs=1&tf=1
+- >compose https://mail.google.com/mail/?view=cm&fs=1&tf=1
 - youtube https://youtube.com/
 - g fiMsg https://messages.google.com/web/
 - g fiAccnt https://fi.google.com
