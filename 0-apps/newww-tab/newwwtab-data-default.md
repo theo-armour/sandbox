@@ -228,7 +228,7 @@
 ### + Socialnet
 - whatsapp https://web.whatsapp.com/
 - linkedin https://linkedin.com/
-- bsky https://bsky.app/
+- bluesky https://bsky.app/
 - facebook https://facebook.com/
 - nextdoor https://nextdoor.com/
 - threads https://www.threads.net/web/
