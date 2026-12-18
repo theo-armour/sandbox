@@ -258,13 +258,6 @@
 - validator https://validator.w3.org/
 - speedtest https://speed.cloudflare.com/
 
-### - more apps
-- dictanoth https://dictanote.co/
-- excalidrw https://excalidraw.com/
-- trmnl https://usetrmnl.com/dashboard
-- audiopen https://audiopen.ai/
-- lowercase https://www.lowercase.app/workspace/9b004c32-5287-4fe7-8d1f-c66a0cc1a31c/edit
-
 ## Groups
 
 ### + Groups
@@ -288,6 +281,13 @@
 
 
 
+
+### - more apps
+- dictanoth https://dictanote.co/
+- excalidrw https://excalidraw.com/
+- trmnl https://usetrmnl.com/dashboard
+- audiopen https://audiopen.ai/
+- lowercase https://www.lowercase.app/workspace/9b004c32-5287-4fe7-8d1f-c66a0cc1a31c/edit
 
 ## Heritage
 
