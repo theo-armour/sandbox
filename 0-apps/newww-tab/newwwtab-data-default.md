@@ -153,7 +153,7 @@
 
 
 
-### + try
+### + New!
 - theo-arm https://theo-armour.github.io/sandbox/0-apps/newww-tab/newww-tab.html
 
 ## AI
@@ -176,7 +176,7 @@
 - > dd https://discord.com/channels/662267976984297473/@home
 - kaiber https://kaiber.ai
 - suno/chirp https://suno.com
-- Google Vids https://workspace.google.com/products/vids/
+- GoogleVids https://workspace.google.com/products/vids/
 
 ### - OfficeMS
 
@@ -184,9 +184,11 @@
 - onedrv https://onedrive.live.com
 - outlook https://outlook.live.com
 
+### + New section
+
 ## Google
 
-### + Google Apps
+### + GooApps
 - google https://google.com/
 - g calendar https://calendar.google.com/
 - g contacts https://contacts.google.com/
@@ -194,12 +196,12 @@
 - g maps https://google.com/maps/
 - g earth https://earth.google.com/web/
 - g mail https://mail.google.com/mail/u/0/?tab=mm#inbox
-- > compose https://mail.google.com/mail/?view=cm&fs=1&tf=1
+- >compose https://mail.google.com/mail/?view=cm&fs=1&tf=1
 - youtube https://youtube.com/
 - g fiMsg https://messages.google.com/web/
 - g fiAccnt https://fi.google.com
 
-### - GoogleDriv
+### - GoogDriv
 - g drive https://drive.google.com/
 - > stars https://drive.google.com/drive/starred
 - > theo22 https://drive.google.com/drive/folders/15KhLE7zV4TZhqu4d89x9K-HrubUm6rxV
@@ -217,9 +219,9 @@
 
 
 
-### + MoreGoogle
+### + MorGoog
 - g store https://store.google.com/
-- g payments https://payments.google.com/
+- g payment https://payments.google.com/
 - g chat https://chat.google.com/
 - g design https://design.google/
 - g experimt https://experiments.withgoogle.com/experiments
@@ -254,7 +256,7 @@
 - mdn https://developer.mozilla.org/en-US/
 - regex https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Regular_expressions/Cheatsheet
 - wiki https://en.wikipedia.org
-- > wContent https://en.wikipedia.org/wiki/Wikipedia:Contents/Categories
+- >wContnt https://en.wikipedia.org/wiki/Wikipedia:Contents/Categories
 - trendsG https://trends.google.com/trends/?geo=US
 - thesaurus https://thesaurus.com
 - translate https://translate.google.com/
@@ -303,21 +305,24 @@
 - worxhub https://theheritagesf.theworxhub.com/Dashboard
 - tchTwn https://www.residentapps.com/
 - [g]( https://github.com/heritage-happenings/heritage-happenings.github.io/) HerHap https://heritage-happenings.github.io/
-- [g](https://github.com/heritage-happenings/documents/) documnts https://heritage-happenings.github.io/documents/
-- [g](https://github.com/heritage-happenings/kiosk/) kiosk https://heritage-happenings.github.io/kiosk
 - calendar https://heritage-happenings.github.io/happenings-issues/calendar.html
 - newlettr https://heritage-happenings.github.io/happenings-issues/newsletter.html
+- wp-sflp https://en.wikipedia.org/wiki/Draft:San_Francisco_Ladies_Protection_and_Relief_Society
+- granucci https://EverEverLand.github.io/granucci/
+
+### + hertmore
+- flr plans https://heritage-happenings.github.io/pages/reference/2024-05-happenings-floor-plans.pdf
+- [g](https://github.com/heritage-happenings/kiosk/) kiosk https://heritage-happenings.github.io/kiosk
 - theo24hh https://onedrive.live.com/?id=4348E1419F457EB2%21807727&cid=4348E1419F457EB2
 - g-priv https://github.com/heritage-happenings/private
-- wp-sflp https://en.wikipedia.org/wiki/Draft:San_Francisco_Ladies_Protection_and_Relief_Society
-- flr plans https://heritage-happenings.github.io/pages/reference/2024-05-happenings-floor-plans.pdf
+- [g](https://github.com/heritage-happenings/documents/) documnts https://heritage-happenings.github.io/documents/
 - xls https://1drv.ms/x/s!ArJ-RZ9B4UhDzOxNalqGdbMK8F97dA?e=p49UHF
 - resdir https://1drv.ms/b/s!ArJ-RZ9B4UhDzOxGlz6HYF0kYMpFwA?e=Lh8FYs
-- granucci https://EverEverLand.github.io/granucci/
 
 ## Snippets & Orgs
 
-### + Snips & Orgs
+### + Snips
+- anthro https://www.anthropic.com/conjectures
 - [g](https://github.com/theo-armour/sandbox/tree/main/0-apps/notesy/notesy.html) notesy https://theo-armour.github.io/sandbox/0-apps/notesy/notesy.html
 - read me https://theo-armour.github.io/sandbox/0-apps/notesy/notesy.html#https://api.github.com/repos/theo-armour/pages/contents/00-snippets/README.md
 - Art2Write https://theo-armour.github.io/sandbox/0-apps/notesy/notesy.html#https://api.github.com/repos/theo-armour/pages/contents/00-snippets/articles-to-write-video.md
