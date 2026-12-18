@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="revised" content="2026-12-17 17:36">
+  <meta name="release" content="r1">
+  <meta name="description" content="TheoTab: every GitHub Pages site from Theo's repos and organizations, one click away.">
+  <title>TheoTab</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🗂️</text></svg>">
+  <style>
+    :root {
+      --bg: #fafafa;
+      --fg: #222;
+      --muted: #888;
+      --accent: #0366d6;
+      --border: #e1e4e8;
+      --summary-bg: #f3f4f6;
+      --hover-bg: #eef3fb;
+      --badge-bg: #eaecef;
+      --badge-fg: #586069;
+      --error: #c00;
+      --side-width: 17rem;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0d1117;
+        --fg: #c9d1d9;
+        --muted: #8b949e;
+        --accent: #58a6ff;
+        --border: #30363d;
+        --summary-bg: #21262d;
+        --hover-bg: #1f2a3a;
+        --badge-bg: #30363d;
+        --badge-fg: #8b949e;
+        --error: #ff7b72;
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      height: 100vh;
+      display: flex;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
+      font-size: 14px;
+    }
+
+    aside {
+      flex: 0 0 var(--side-width);
+      display: flex;
+      flex-direction: column;
+      border-right: 1px solid var(--border);
+      min-height: 0;
+    }
+
+    header {
+      padding: 0.4rem 0.5rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    h1 {
+      margin: 0 0 0.3rem;
+      font-size: 1rem;
+      display: flex;
+      align-items: center;
+      gap: 0.2rem;
+    }
+
+    h1 a {
+      color: inherit;
+    }
+
+    h1 .src {
+      display: flex;
+      color: var(--muted);
+    }
+
+    h1 .title {
+      flex: 1;
+    }
+
+    button {
+      background: none;
+      border: 0;
+      border-radius: 3px;
+      padding: 0 0.2rem;
+      font: inherit;
+      color: inherit;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: var(--hover-bg);
+    }
+
+    #filter {
+      width: 100%;
+      padding: 0.2rem 0.4rem;
+      font: inherit;
+      color: inherit;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+    }
+
+    #list {
+      flex: 1;
+      overflow-y: auto;
+    }
+
+    summary {
+      display: flex;
+      gap: 0.4rem;
+      align-items: baseline;
+      padding: 0.15rem 0.5rem;
+      background: var(--summary-bg);
+      border-bottom: 1px solid var(--border);
+      font-weight: 600;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    /* The arrow on each section: points right when closed, down when open */
+    summary::before {
+      content: "▸";
+      color: var(--muted);
+      transition: transform 0.15s;
+    }
+
+    details[open]>summary::before {
+      transform: rotate(90deg);
+    }
+
+    summary span {
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    summary small {
+      color: var(--muted);
+      font-weight: 400;
+    }
+
+    summary:focus-visible,
+    a.site:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+    }
+
+    ul {
+      list-style: none;
+      margin: 0;
+      padding: 0.2rem 0;
+    }
+
+    li {
+      display: flex;
+      gap: 0.35rem;
+      align-items: baseline;
+      padding: 0.1rem 0.5rem;
+      white-space: nowrap;
+    }
+
+    li:hover,
+    li.current {
+      background: var(--hover-bg);
+    }
+
+    a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+
+    a:hover {
+      text-decoration: underline;
+    }
+
+    a.site {
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    a.site small {
+      color: var(--muted);
+    }
+
+    a.gh {
+      flex: 0 0 auto;
+      background: var(--badge-bg);
+      color: var(--badge-fg);
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 0 0.3rem;
+      border-radius: 3px;
+    }
+
+    a.gh:hover {
+      background: var(--accent);
+      color: #fff;
+      text-decoration: none;
+    }
+
+    footer {
+      padding: 0.3rem 0.5rem;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.8rem;
+    }
+
+    #error {
+      color: var(--error);
+    }
+
+    #error:empty {
+      display: none;
+    }
+
+    main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    #bar {
+      display: flex;
+      gap: 0.3rem;
+      align-items: center;
+      padding: 0.25rem 0.6rem;
+      border-bottom: 1px solid var(--border);
+      color: var(--muted);
+    }
+
+    #address {
+      flex: 1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    iframe {
+      flex: 1;
+      width: 100%;
+      border: 0;
+      background: #fff;
+    }
+
+    /* The frame controls: hide the left panel, and show the site at phone width */
+    body.no-side aside {
+      display: none;
+    }
+
+    body.phone iframe {
+      width: 390px;
+      max-width: 100%;
+      align-self: center;
+      border-inline: 1px solid var(--border);
+    }
+
+    body.no-side #side,
+    body.phone #phone {
+      outline: 1px solid var(--accent);
+    }
+  </style>
+</head>
+
+<body>
+
+  <aside>
+    <header>
+      <h1>
+        <a class="src" href="https://github.com/theo-armour/sandbox/tree/main/0-apps/theotab" target="_blank"
+          rel="noopener" title="View source on GitHub" aria-label="View source on GitHub">
+          <svg viewBox="0 0 16 16" width="1em" height="1em" fill="currentColor" aria-hidden="true">
+            <path
+              d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z" />
+          </svg>
+        </a>
+        <a class="title" href="" title="Reload">TheoTab</a>
+        <button id="fold" type="button" title="Open or collapse every section">⊟</button>
+        <button id="refresh" type="button" title="Update the list from GitHub now">🔄</button>
+        <button id="token" type="button" title="Set a GitHub token (kept in this browser only)">🔑</button>
+      </h1>
+      <input id="filter" type="search" placeholder="Filter… Enter opens the first" autofocus>
+    </header>
+    <nav id="list"></nav>
+    <footer>
+      <div id="status"></div>
+      <div id="error"></div>
+    </footer>
+  </aside>
+
+  <main>
+    <div id="bar">
+      <button id="side" type="button" title="Hide or show the left panel">☰</button>
+      <button id="reload" type="button" title="Reload this site">↻</button>
+      <button id="phone" type="button" title="Phone width on or off">📱</button>
+      <span id="address">Pick a site on the left. Ctrl+click opens it in a new tab.</span>
+    </div>
+    <iframe id="frame" title="Selected site"></iframe>
+  </main>
+
+  <script>
+    const USER = 'theo-armour';
+    const API = 'https://api.github.com';
+    // Owners where I'm not the primary owner: listed last, showing only the repos that have my commits
+    const OTHERS = [ 'ladybug-tools', 'wikihouse', 'huskandstone' ];
+    const RECENT = '*recent'; // the Recent section's name in the tree: no real owner can have it
+    const RECENT_COUNT = 10;
+    // "dev" in the working file, "r1", "r2"… in a release copy (see the README)
+    const RELEASE = document.querySelector( 'meta[name="release"]' ).content;
+    const SETTINGS_KEY = 'theotab-settings';
+    const DATA_KEY = 'theotab-data';
+
+    const state = {
+      settings: { token: '', open: [ USER, 'pushme-pullyou' ], recentClosed: false, sideHidden: false, phone: false },
+      // owners: { login: [ { name, pushed, desc } ] }; mine: { 'owner/repo': true or false }, checked once and kept
+      data: { date: '', owners: {}, mine: {} },
+      filter: '',
+      current: '', // the address of the site in the frame
+      updating: false
+    };
+
+    const $ = ( id ) => document.getElementById( id );
+
+    const loadSettings = () => {
+      Object.assign( state.settings, JSON.parse( localStorage.getItem( SETTINGS_KEY ) || '{}' ) );
+      Object.assign( state.data, JSON.parse( localStorage.getItem( DATA_KEY ) || '{}' ) );
+    };
+
+    const saveSettings = () => localStorage.setItem( SETTINGS_KEY, JSON.stringify( state.settings ) );
+    const saveData = () => localStorage.setItem( DATA_KEY, JSON.stringify( state.data ) );
+
+    // Today's date in local time, as YYYY-MM-DD
+    const today = () => new Date().toLocaleDateString( 'en-CA' );
+
+    const esc = ( text ) => String( text ?? '' ).replace( /[&<>"]/g, ( c ) => ( { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ c ] ) );
+
+    // A repo named owner.github.io is served at the root; any other at /repo/
+    const siteUrl = ( owner, name ) => {
+      const host = `${ owner.toLowerCase() }.github.io`;
+      return name.toLowerCase() === host ? `https://${ host }/` : `https://${ host }/${ name }/`;
+    };
+
+    // The 🔑 button's tooltip shows GitHub requests used / allowed this hour
+    const showRate = ( headers ) => {
+      const remaining = headers.get( 'x-ratelimit-remaining' );
+      const limit = headers.get( 'x-ratelimit-limit' );
+      if ( remaining === null || limit === null ) return;
+      $( 'token' ).title = `GitHub requests this hour: ${ limit - remaining } used / ${ limit } available. Click to set a token (kept in this browser only).`;
+    };
+
+    const fetchJson = async ( path ) => {
+      const headers = state.settings.token ? { Authorization: `Bearer ${ state.settings.token }` } : {};
+      const res = await fetch( API + path, { headers } );
+      showRate( res.headers );
+      if ( !res.ok ) throw new Error( `${ res.status } ${ path }` );
+      return res.json();
+    };
+
+    // Asking for the rate limit doesn't use up a request
+    const checkRemaining = () => fetchJson( '/rate_limit' ).catch( () => { } );
+
+    // One owner's repos that have GitHub Pages turned on, newest push first
+    const fetchOwnerSites = async ( owner ) => {
+      const repos = [];
+      for ( let page = 1; ; page++ ) {
+        const batch = await fetchJson( `/users/${ owner }/repos?per_page=100&page=${ page }` );
+        repos.push( ...batch );
+        if ( batch.length < 100 ) break;
+      }
+      return repos
+        .filter( ( repo ) => repo.has_pages )
+        .map( ( repo ) => ( { name: repo.name, pushed: repo.pushed_at || '', desc: repo.description || '' } ) )
+        .sort( ( a, b ) => b.pushed.localeCompare( a.pushed ) );
+    };
+
+    // Does a repo in one of the OTHERS have a commit of mine? key is 'owner/repo'. The answer is
+    // remembered. Returns false only when the question could not be answered.
+    const checkMine = async ( key ) => {
+      try {
+        const commits = await fetchJson( `/repos/${ key }/commits?author=${ USER }&per_page=1` );
+        state.data.mine[ key ] = commits.length > 0;
+      } catch ( err ) {
+        if ( !err.message.startsWith( '409' ) ) return false;
+        state.data.mine[ key ] = false; // 409 means the repo is empty
+      }
+      return true;
+    };
+
+    // Rebuilds the list from GitHub. An owner that fails keeps its old list.
+    const refresh = async () => {
+      if ( state.updating ) return; // a second click while one update is running would only waste requests
+      state.updating = true;
+      $( 'status' ).textContent = 'Updating from GitHub…';
+      $( 'error' ).textContent = '';
+      const failed = [];
+      let owners = Object.keys( state.data.owners );
+      try {
+        const orgs = await fetchJson( `/users/${ USER }/orgs?per_page=100` );
+        owners = [ USER, ...orgs.map( ( org ) => org.login ) ];
+      } catch ( err ) {
+        failed.push( 'the organization list' );
+        if ( !owners.length ) owners = [ USER ];
+      }
+      await Promise.all( owners.map( async ( owner ) => {
+        try {
+          state.data.owners[ owner ] = await fetchOwnerSites( owner );
+        } catch ( err ) {
+          failed.push( owner );
+        }
+      } ) );
+      // Checking for my commits takes one request per repo. Without a token that would use up the
+      // 60 an hour this computer shares with every site in the frame, so it waits for a token.
+      const todo = OTHERS
+        .flatMap( ( owner ) => ( state.data.owners[ owner ] || [] ).map( ( site ) => `${ owner }/${ site.name }` ) )
+        .filter( ( key ) => !( key in state.data.mine ) );
+      const checks = state.settings.token ? await Promise.all( todo.map( checkMine ) ) : [];
+      const unchecked = state.settings.token ? checks.filter( ( done ) => !done ).length : todo.length;
+      state.data.date = today(); // one automatic update a day, even when it failed: 🔄 tries again
+      saveData();
+      render();
+      const errors = [];
+      if ( failed.length ) {
+        const why = state.settings.token
+          ? 'GitHub may have refused the saved token: replace it with 🔑.'
+          : 'GitHub allows 60 requests an hour without a token: wait, or set one with 🔑.';
+        errors.push( `Could not update: ${ failed.join( ', ' ) }. ${ why }` );
+      }
+      if ( unchecked ) errors.push( `${ unchecked } repos not checked for my commits yet: ${ state.settings.token ? 'try 🔄 again' : 'that needs a token (🔑)' }.` );
+      $( 'error' ).textContent = errors.join( ' ' );
+      state.updating = false;
+    };
+
+    const siteRow = ( owner, site, showOwner = false ) => {
+      const url = siteUrl( owner, site.name );
+      return `<li class="${ url === state.current ? 'current' : '' }">
+        <a class="gh" href="https://github.com/${ esc( owner ) }/${ esc( site.name ) }" target="_blank" rel="noopener" title="Repo on GitHub">g</a>
+        <a class="site" href="${ esc( url ) }" title="${ esc( site.desc || url ) }">${ esc( site.name ) }${ showOwner ? ` <small>${ esc( owner ) }</small>` : '' }</a>
+      </li>`;
+    };
+
+    // The sites pushed most recently, across every owner shown. Left out while filtering.
+    const recentHtml = ( groups, query ) => {
+      if ( query ) return '';
+      const rows = groups
+        .flatMap( ( group ) => group.sites.map( ( site ) => ( { owner: group.owner, site } ) ) )
+        .sort( ( a, b ) => b.site.pushed.localeCompare( a.site.pushed ) )
+        .slice( 0, RECENT_COUNT );
+      if ( !rows.length ) return '';
+      return `
+        <details data-owner="${ RECENT }" ${ state.settings.recentClosed ? '' : 'open' }>
+          <summary><span>🕘 Recent</span><small>${ rows.length }</small></summary>
+          <ul>${ rows.map( ( row ) => siteRow( row.owner, row.site, true ) ).join( '' ) }</ul>
+        </details>`;
+    };
+
+    const render = () => {
+      const query = state.filter.toLowerCase();
+      const groups = Object.entries( state.data.owners )
+        .map( ( [ owner, sites ] ) => ( {
+          owner,
+          other: OTHERS.includes( owner ),
+          sites: sites
+            .filter( ( site ) => state.data.mine[ `${ owner }/${ site.name }` ] !== false ) // unchecked repos still show
+            .filter( ( site ) => `${ owner }/${ site.name }`.toLowerCase().includes( query ) )
+        } ) )
+        .filter( ( group ) => group.sites.length )
+        // My own owners first, then the OTHERS; within each, the busiest on top
+        .sort( ( a, b ) => a.other - b.other || b.sites[ 0 ].pushed.localeCompare( a.sites[ 0 ].pushed ) );
+
+      // While filtering, every section with a match is open
+      $( 'list' ).innerHTML = recentHtml( groups, query ) + groups.map( ( group ) => `
+        <details data-owner="${ esc( group.owner ) }" ${ query || state.settings.open.includes( group.owner ) ? 'open' : '' }>
+          <summary>
+            <span>${ esc( group.owner ) }</span>
+            <small>${ group.sites.length }</small>
+          </summary>
+          <ul>${ group.sites.map( ( site ) => siteRow( group.owner, site ) ).join( '' ) }</ul>
+        </details>` ).join( '' );
+
+      const count = groups.reduce( ( sum, group ) => sum + group.sites.length, 0 );
+      $( 'status' ).textContent = `${ count } sites · updated ${ state.data.date || 'never' } · ${ RELEASE }`;
+      showFold();
+    };
+
+    // The fold button shows what a click will do: ⊟ collapses every section, ⊞ opens them all
+    const showFold = () => {
+      $( 'fold' ).textContent = document.querySelector( '#list details[open]' ) ? '⊟' : '⊞';
+    };
+
+    // If any section is open, collapse them all; otherwise open them all
+    const onFoldClick = () => {
+      const sections = [ ...document.querySelectorAll( '#list details' ) ];
+      const open = !sections.some( ( section ) => section.open );
+      sections.forEach( ( section ) => { section.open = open; } );
+      showFold();
+    };
+
+    const openSite = ( url ) => {
+      state.current = url;
+      $( 'frame' ).src = url;
+      $( 'address' ).innerHTML = `<a href="${ esc( url ) }" target="_blank" rel="noopener" title="Open in a new tab">${ esc( url ) } ↗</a>`;
+      document.querySelectorAll( '#list li' ).forEach( ( li ) => {
+        li.classList.toggle( 'current', li.querySelector( 'a.site' ).href === url );
+      } );
+    };
+
+    const onListClick = ( event ) => {
+      const site = event.target.closest( 'a.site' );
+      if ( !site || event.ctrlKey || event.metaKey || event.shiftKey ) return; // let the browser open a new tab
+      event.preventDefault();
+      openSite( site.href );
+    };
+
+    // Remember which sections are open (not while a filter is forcing them open)
+    const onListToggle = ( event ) => {
+      showFold();
+      if ( state.filter || !event.target.dataset.owner ) return;
+      const owner = event.target.dataset.owner;
+      if ( owner === RECENT ) {
+        state.settings.recentClosed = !event.target.open;
+        saveSettings();
+        return;
+      }
+      const open = state.settings.open.filter( ( name ) => name !== owner );
+      if ( event.target.open ) open.push( owner );
+      state.settings.open = open;
+      saveSettings();
+    };
+
+    const onFilterInput = () => {
+      state.filter = $( 'filter' ).value.trim();
+      render();
+    };
+
+    // The rows the cursor keys step through: every owner, plus the sites of the open ones
+    const treeRows = () => [ ...document.querySelectorAll( '#list summary, #list details[open] a.site' ) ];
+
+    const onFilterKey = ( event ) => {
+      const first = document.querySelector( '#list a.site' );
+      if ( event.key === 'Enter' && first ) openSite( first.href );
+      if ( event.key === 'ArrowDown' && treeRows().length ) {
+        event.preventDefault();
+        treeRows()[ 0 ].focus();
+      }
+    };
+
+    // Up/Down move through the tree, Right/Left open and close an owner, Space views a site
+    const onListKey = ( event ) => {
+      const row = event.target.closest( 'summary, a.site' );
+      if ( !row ) return;
+      const section = row.closest( 'details' );
+      const isOwner = row.tagName === 'SUMMARY';
+      const rows = treeRows();
+      const index = rows.indexOf( row );
+      const moves = {
+        ArrowDown: () => ( rows[ index + 1 ] || row ).focus(),
+        ArrowUp: () => ( rows[ index - 1 ] || $( 'filter' ) ).focus(),
+        ArrowRight: () => { section.open = true; },
+        ArrowLeft: () => isOwner ? ( section.open = false ) : section.querySelector( 'summary' ).focus(),
+        ' ': () => openSite( row.href )
+      };
+      if ( !moves[ event.key ] ) return;
+      if ( event.key === ' ' && isOwner ) return; // the browser already opens and closes an owner on Space
+      event.preventDefault(); // no page scrolling
+      moves[ event.key ]();
+    };
+
+    const onTokenClick = () => {
+      const token = prompt( 'GitHub token (optional). It is kept only in this browser, and lifts the 60 requests an hour limit. Leave blank to remove it.', state.settings.token );
+      if ( token === null ) return; // cancelled
+      state.settings.token = token.trim();
+      saveSettings();
+      if ( state.settings.token ) refresh(); // a new token can finish what the last update could not
+      else checkRemaining();
+    };
+
+    // The frame controls: a class on <body> does the work, and the choice is remembered
+    const applyView = () => {
+      document.body.classList.toggle( 'no-side', state.settings.sideHidden );
+      document.body.classList.toggle( 'phone', state.settings.phone );
+    };
+
+    const onSideClick = () => {
+      state.settings.sideHidden = !state.settings.sideHidden;
+      saveSettings();
+      applyView();
+    };
+
+    const onPhoneClick = () => {
+      state.settings.phone = !state.settings.phone;
+      saveSettings();
+      applyView();
+    };
+
+    // The site is on another domain, so the only way to reload it is to set its address again
+    const onReloadClick = () => {
+      if ( state.current ) $( 'frame' ).src = state.current;
+    };
+
+    const init = () => {
+      loadSettings();
+      applyView();
+      render();
+      if ( state.data.date !== today() ) refresh(); // the first load of the day
+      else checkRemaining();
+    };
+
+    $( 'list' ).addEventListener( 'click', onListClick );
+    $( 'list' ).addEventListener( 'keydown', onListKey );
+    $( 'list' ).addEventListener( 'toggle', onListToggle, true ); // toggle doesn't bubble, so capture it
+    $( 'filter' ).addEventListener( 'input', onFilterInput );
+    $( 'filter' ).addEventListener( 'keydown', onFilterKey );
+    $( 'fold' ).addEventListener( 'click', onFoldClick );
+    $( 'refresh' ).addEventListener( 'click', refresh );
+    $( 'token' ).addEventListener( 'click', onTokenClick );
+    $( 'side' ).addEventListener( 'click', onSideClick );
+    $( 'reload' ).addEventListener( 'click', onReloadClick );
+    $( 'phone' ).addEventListener( 'click', onPhoneClick );
+
+    init();
+  </script>
+
+</body>
+
+</html>
