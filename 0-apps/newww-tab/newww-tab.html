@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="revised" content="2026-12-17 18:22">
+  <meta name="revised" content="2026-12-17 18:35">
   <title>NewwwTab</title>
   <link rel="icon" href="./favicon-newww-tab.svg" type="image/svg+xml">
   <style>
@@ -238,7 +238,15 @@
       outline: 3px solid var(--accent);
     }
 
-    ul.links li.dragging {
+    details.section.drop-before {
+      border-top: 4px solid var(--accent);
+    }
+
+    details.section.drop-after {
+      border-bottom: 4px solid var(--accent);
+    }
+
+    .dragging {
       opacity: 0.4;
     }
 
@@ -267,7 +275,7 @@
       </svg>
     </a>
     <a href="" title="Reload">NewwwTab</a>
-    <button id="edit" type="button" title="Edit mode: click a link or section title to rename it, drag a link to move it. Alt+click opens the data file at that line.">✏️</button>
+    <button id="edit" type="button" title="Edit mode: click a link or section title to rename it, drag a link or a section title to move it. Alt+click opens the data file at that line.">✏️</button>
     <a id="bookmarklet" class="src" title="Drag me to your bookmarks bar. Click the bookmark on any page to copy it as a NewwwTab link."
       href="javascript:(()=>{const t='- '+document.title.split(/ [-|–—] /)[0].trim()+' '+location.href;navigator.clipboard.writeText(t).then(()=>alert('Copied:\n'+t),()=>prompt('Copy this:',t))})()">📌 +NewwwTab</a>
   </h1>
@@ -283,6 +291,7 @@
     const API_URL = `https://api.github.com/repos/theo-armour/sandbox/contents/0-apps/newww-tab/${ DATA_URL }`;
     const BRANCH = 'main';
     const SETTINGS_KEY = 'newwwtab-settings';
+    const DRAGGABLES = 'ul.links li, details.section > summary'; // what can be dragged in edit mode
     const state = { editing: false, hoverTimer: null, lines: [], drag: null };
     const settings = { token: '' }; // a GitHub token, kept in this browser only
 
@@ -422,6 +431,7 @@
           titleEl.textContent = sec.title;
           sum.appendChild( titleEl );
           sum.dataset.line = sec.line;
+          sum.draggable = state.editing;
           sum.addEventListener( 'mouseenter', onSummaryEnter );
           det.addEventListener( 'mouseleave', onSectionLeave );
           det.appendChild( sum );
@@ -509,10 +519,16 @@
     // Redraws the board from the data file's lines, keeping each section open or closed as it was
     const refresh = ( lines ) => {
       const sections = () => [ ...document.querySelectorAll( 'details.section' ) ];
+      const title = ( det ) => det.querySelector( 'summary' ).textContent;
       const wasOpen = sections().map( det => det.open );
+      const wasOpenByTitle = new Map( sections().map( det => [ title( det ), det.open ] ) );
       state.lines = lines;
       render( parseMarkdown( lines.join( '\n' ) ) );
-      sections().forEach( ( det, i ) => { if ( i in wasOpen ) det.open = wasOpen[ i ]; } );
+      // A moved section is found by its title; a renamed one by its place
+      sections().forEach( ( det, i ) => {
+        if ( wasOpenByTitle.has( title( det ) ) ) det.open = wasOpenByTitle.get( title( det ) );
+        else if ( i in wasOpen ) det.open = wasOpen[ i ];
+      } );
     };
 
     const init = async () => {
@@ -554,6 +570,27 @@
       return rest;
     };
 
+    // A section is its ### line and everything under it, up to the next ## or ### heading.
+    // Returns the index just past the section that starts at index `start`.
+    const sectionEnd = ( lines, start ) => {
+      const next = lines.findIndex( ( line, i ) => i > start && /^###?\s/.test( line ) );
+      if ( next >= 0 ) return next;
+      return lines[ lines.length - 1 ] === '' ? lines.length - 1 : lines.length; // keep the file's final newline in place
+    };
+
+    // Moves the whole section that starts at line `from` to just before or after the section at line `anchor`
+    const moveSection = ( lines, from, anchor, after ) => {
+      const start = from - 1;
+      const end = sectionEnd( lines, start );
+      const block = lines.slice( start, end );
+      if ( block[ block.length - 1 ] !== '' ) block.push( '' ); // a blank line keeps sections apart in the file
+      const to = after ? sectionEnd( lines, anchor - 1 ) : anchor - 1;
+      if ( to >= start && to <= end ) return lines; // already there
+      const rest = [ ...lines.slice( 0, start ), ...lines.slice( end ) ];
+      rest.splice( to > start ? to - ( end - start ) : to, 0, ...block );
+      return rest;
+    };
+
     // Commits an edit of the data file to GitHub, then redraws the board from the result.
     // `touched` lists the line numbers the edit relies on: it is refused if any changed since the page loaded.
     const commitEdit = async ( touched, edit, message ) => {
@@ -564,6 +601,7 @@
         throw new Error( `${ DATA_URL } has changed on GitHub. Reload the page, then try again.` );
       }
       const newLines = edit( lines );
+      if ( newLines.join( '\n' ) === lines.join( '\n' ) ) return; // nothing moved, so nothing to commit
       await github( {
         method: 'PUT',
         body: JSON.stringify( {
@@ -605,7 +643,7 @@
         input.removeEventListener( 'blur', close ); // removing a focused box fires blur, which would close it twice
         target.hidden = false;
         input.remove();
-        if ( el.tagName === 'LI' ) el.draggable = state.editing;
+        el.draggable = state.editing;
       };
 
       const onKey = ( event ) => {
@@ -619,7 +657,7 @@
 
       input.addEventListener( 'keydown', onKey );
       input.addEventListener( 'blur', close );
-      if ( el.tagName === 'LI' ) el.draggable = false; // so the mouse can select text in the box
+      el.draggable = false; // so the mouse can select text in the box
       target.hidden = true;
       target.after( input );
       input.focus();
@@ -655,16 +693,24 @@
     const toggleEditing = () => {
       state.editing = !state.editing;
       document.body.classList.toggle( 'editing', state.editing );
-      document.querySelectorAll( 'ul.links li' ).forEach( li => { li.draggable = state.editing; } );
+      document.querySelectorAll( DRAGGABLES ).forEach( el => { el.draggable = state.editing; } );
     };
 
     // Removes the line that shows where a dragged link would land
     const clearDropMarks = () => document.querySelectorAll( '.drop-before, .drop-after, .drop-into' )
       .forEach( el => el.classList.remove( 'drop-before', 'drop-after', 'drop-into' ) );
 
-    // Where a dragged link would land. Over a link: before or after it, by which half the mouse is in.
-    // Over a section title: at the end of that section.
+    // Where the dragged thing would land: before or after what the mouse is over, by which half it is in.
+    // A section lands before or after another section. A link lands before or after another link,
+    // or, over a section title, at the end of that section.
     const dropTarget = ( event ) => {
+      if ( state.drag.kind === 'section' ) {
+        const det = event.target.closest( 'details.section' );
+        if ( !det ) return null;
+        const box = det.getBoundingClientRect();
+        const after = event.clientY > box.top + box.height / 2;
+        return { el: det, anchor: Number( det.querySelector( 'summary' ).dataset.line ), after, mark: after ? 'drop-after' : 'drop-before' };
+      }
       const li = event.target.closest( 'ul.links li' );
       if ( li ) {
         const box = li.getBoundingClientRect();
@@ -677,13 +723,14 @@
       return { el: sum, anchor: Number( last.dataset.line ), after: true, mark: 'drop-into' };
     };
 
-    // In edit mode a link can be dragged to a new place, in its own section or another one
+    // In edit mode a link can be dragged to a new place, and a section (by its title) to a new place in any column
     const onDragStart = ( event ) => {
-      const li = event.target.closest( 'ul.links li' );
-      if ( !state.editing || !li || event.target.tagName === 'INPUT' ) return;
-      state.drag = { line: Number( li.dataset.line ), name: li.querySelector( 'a:not(.gh), span' ).textContent };
+      const el = event.target.closest( DRAGGABLES );
+      if ( !state.editing || !el || event.target.tagName === 'INPUT' ) return;
+      const kind = el.tagName === 'LI' ? 'link' : 'section';
+      state.drag = { kind, line: Number( el.dataset.line ), name: el.querySelector( 'a:not(.gh), span' ).textContent };
       event.dataTransfer.effectAllowed = 'move';
-      li.classList.add( 'dragging' );
+      ( kind === 'link' ? el : el.parentElement ).classList.add( 'dragging' );
     };
 
     const onDragOver = ( event ) => {
@@ -699,9 +746,11 @@
       const target = state.drag && dropTarget( event );
       if ( !target ) return;
       event.preventDefault();
-      const { line, name } = state.drag;
+      const { kind, line, name } = state.drag;
       if ( target.anchor === line ) return;
-      tryEdit( [ line, target.anchor ], lines => moveLine( lines, line, target.anchor, target.after ), `NewwwTab: move "${ name }"` );
+      const move = kind === 'section' ? moveSection : moveLine;
+      const what = kind === 'section' ? 'section ' : '';
+      tryEdit( [ line, target.anchor ], lines => move( lines, line, target.anchor, target.after ), `NewwwTab: move ${ what }"${ name }"` );
     };
 
     const onDragEnd = () => {
