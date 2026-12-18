@@ -310,10 +310,10 @@
 - theo24hh https://onedrive.live.com/?id=4348E1419F457EB2%21807727&cid=4348E1419F457EB2
 - g-priv https://github.com/heritage-happenings/private
 - wp-sflp https://en.wikipedia.org/wiki/Draft:San_Francisco_Ladies_Protection_and_Relief_Society
-- flr plans https://heritage-happenings.github.io/pages/reference/2024-05-happenings-floor-plans.pdf
 - granucci https://EverEverLand.github.io/granucci/
 
 ### + hertmore
+- flr plans https://heritage-happenings.github.io/pages/reference/2024-05-happenings-floor-plans.pdf
 - xls https://1drv.ms/x/s!ArJ-RZ9B4UhDzOxNalqGdbMK8F97dA?e=p49UHF
 - resdir https://1drv.ms/b/s!ArJ-RZ9B4UhDzOxGlz6HYF0kYMpFwA?e=Lh8FYs
 
