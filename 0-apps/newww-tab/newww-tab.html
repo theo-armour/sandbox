@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="revised" content="2026-12-17 18:50">
+  <meta name="revised" content="2026-12-17 18:55">
   <title>NewwwTab</title>
   <link rel="icon" href="./favicon-newww-tab.svg" type="image/svg+xml">
   <style>
@@ -275,6 +275,11 @@
       display: inline;
     }
 
+    body.editing details.section>summary:hover .del {
+      display: inline;
+      float: right;
+    }
+
     body.editing .add-section {
       display: block;
       width: 100%;
@@ -283,6 +288,12 @@
       border: 1px dashed var(--accent);
       border-radius: 6px;
       font-size: 0.75rem;
+    }
+
+    body.editing .add-column {
+      flex: 0 0 var(--col-width);
+      width: var(--col-width);
+      margin-top: 0;
     }
 
     .add-section:hover {
@@ -314,7 +325,7 @@
       </svg>
     </a>
     <a href="" title="Reload">NewwwTab</a>
-    <button id="edit" type="button" title="Edit mode: click a link or section title to rename it, drag a link or a section title to move it, ✕ deletes a link, ＋ section adds one. Alt+click opens the data file at that line.">✏️</button>
+    <button id="edit" type="button" title="Edit mode: click a link or section title to rename it, drag a link or a section title to move it, ✕ deletes a link or a section, ＋ adds a section or a column. Alt+click opens the data file at that line.">✏️</button>
     <a id="bookmarklet" class="src" title="Drag me to your bookmarks bar. Click the bookmark on any page to copy it as a NewwwTab link."
       href="javascript:(()=>{const t='- '+document.title.split(/ [-|–—] /)[0].trim()+' '+location.href;navigator.clipboard.writeText(t).then(()=>alert('Copied:\n'+t),()=>prompt('Copy this:',t))})()">📌 +NewwwTab</a>
   </h1>
@@ -442,6 +453,16 @@
       }
     };
 
+    // The ✕ of a link or a section title: shown in edit mode, when the mouse is over it
+    const delButton = ( title ) => {
+      const del = document.createElement( 'button' );
+      del.type = 'button';
+      del.className = 'del';
+      del.textContent = '✕';
+      del.title = title;
+      return del;
+    };
+
     const render = ( columns ) => {
       const board = document.getElementById( 'board' );
       board.textContent = '';
@@ -471,6 +492,7 @@
           const titleEl = document.createElement( 'span' );
           titleEl.textContent = sec.title;
           sum.appendChild( titleEl );
+          sum.appendChild( delButton( 'Delete this section and its links' ) );
           sum.dataset.line = sec.line;
           sum.draggable = state.editing;
           sum.addEventListener( 'mouseenter', onSummaryEnter );
@@ -511,13 +533,7 @@
               li.appendChild( span );
             }
 
-            // Shown in edit mode, when the mouse is over the link
-            const del = document.createElement( 'button' );
-            del.type = 'button';
-            del.className = 'del';
-            del.textContent = '✕';
-            del.title = 'Delete this link';
-            li.appendChild( del );
+            li.appendChild( delButton( 'Delete this link' ) );
 
             ul.appendChild( li );
           }
@@ -539,6 +555,14 @@
 
         board.appendChild( colEl );
       }
+
+      // Shown in edit mode: adds a column, with one empty section, at the right
+      const addColumnEl = document.createElement( 'button' );
+      addColumnEl.type = 'button';
+      addColumnEl.className = 'add-section add-column';
+      addColumnEl.textContent = '＋ column';
+      addColumnEl.title = 'Add a column at the right, with one empty section';
+      board.appendChild( addColumnEl );
     };
 
     const showError = ( msg ) => {
@@ -579,7 +603,7 @@
     // Redraws the board from the data file's lines, keeping each section open or closed as it was
     const refresh = ( lines ) => {
       const sections = () => [ ...document.querySelectorAll( 'details.section' ) ];
-      const title = ( det ) => det.querySelector( 'summary' ).textContent;
+      const title = ( det ) => det.querySelector( 'summary span' ).textContent;
       const wasOpen = sections().map( det => det.open );
       const wasOpenByTitle = new Map( sections().map( det => [ title( det ), det.open ] ) );
       state.lines = lines;
@@ -756,13 +780,45 @@
       if ( sum ) startRename( sum );
     };
 
+    // Adds a column at the end of the data file, with one empty section in it, then opens that section's title
+    // for editing. (A column's own ## title is never shown, so it is not asked for.)
+    const addColumn = async () => {
+      const made = {};
+      const edit = ( lines ) => {
+        const end = lines[ lines.length - 1 ] === '' ? lines.length - 1 : lines.length; // before the final newline
+        const before = lines[ end - 1 ] === '' ? [] : [ '' ];
+        made.line = end + before.length + 3;
+        return [ ...lines.slice( 0, end ), ...before, '## New column', '', '### + New section', ...lines.slice( end ) ];
+      };
+      const saved = await tryEdit( [], edit, 'NewwwTab: add a column' );
+      const sum = saved && document.querySelector( `summary[data-line="${ made.line }"]` );
+      if ( sum ) startRename( sum );
+    };
+
+    // Takes a whole section, title and links, out of the data file, after asking
+    const deleteSection = async ( sum ) => {
+      const name = sum.querySelector( 'span' ).textContent;
+      const line = Number( sum.dataset.line );
+      const count = sum.parentElement.querySelectorAll( 'ul.links li' ).length;
+      if ( !confirm( `Delete section "${ name }" and its ${ count } link${ count === 1 ? '' : 's' }?` ) ) return;
+      const edit = lines => [ ...lines.slice( 0, line - 1 ), ...lines.slice( sectionEnd( lines, line - 1 ) ) ];
+      const saved = await tryEdit( [ line ], edit, `NewwwTab: delete section "${ name }"` );
+      if ( !saved ) return;
+      delete settings.open[ name ]; // nothing left to remember
+      saveSettings();
+    };
+
     // In edit mode, clicking a link or section title renames it; with Alt it jumps to its line in the data file.
     // Otherwise, clicking a hover-opened section title keeps it open instead of closing it.
     const onBoardClick = ( event ) => {
       const del = event.target.closest( '.del' );
       const add = event.target.closest( '.add-section' );
-      if ( del ) return deleteLink( del.closest( 'li' ) );
-      if ( add ) return addSection( Number( add.dataset.after ) );
+      if ( del ) {
+        event.preventDefault(); // the ✕ of a section title must not fold the section
+        const li = del.closest( 'li' );
+        return li ? deleteLink( li ) : deleteSection( del.closest( 'summary' ) );
+      }
+      if ( add ) return add.classList.contains( 'add-column' ) ? addColumn() : addSection( Number( add.dataset.after ) );
       const el = event.target.closest( '[data-line]' );
       if ( !el ) return;
       if ( event.target.tagName === 'INPUT' ) {
@@ -786,7 +842,7 @@
         delete peeking.dataset.peek;
       }
       // Remember the choice: a peeked section stays open, any other is about to flip
-      settings.open[ el.textContent ] = peeking ? true : !el.parentElement.open;
+      settings.open[ el.querySelector( 'span' ).textContent ] = peeking ? true : !el.parentElement.open;
       saveSettings();
     };
 
