@@ -352,6 +352,3 @@
 
 ### + New section
 
-## New column
-
-### + New section
