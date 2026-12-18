@@ -315,7 +315,7 @@
 - resdir https://1drv.ms/b/s!ArJ-RZ9B4UhDzOxGlz6HYF0kYMpFwA?e=Lh8FYs
 - granucci https://EverEverLand.github.io/granucci/
 
-### + New section
+### + hertmore
 
 ## Snippets & Orgs
 
