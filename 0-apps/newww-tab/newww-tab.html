@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="revised" content="2026-12-17 18:13">
+  <meta name="revised" content="2026-12-17 18:22">
   <title>NewwwTab</title>
   <link rel="icon" href="./favicon-newww-tab.svg" type="image/svg+xml">
   <style>
@@ -225,6 +225,23 @@
       cursor: pointer;
     }
 
+    /* A line showing where a dragged link would land */
+    ul.links li.drop-before {
+      box-shadow: inset 0 3px 0 var(--accent);
+    }
+
+    ul.links li.drop-after {
+      box-shadow: inset 0 -3px 0 var(--accent);
+    }
+
+    body.editing details.section>summary.drop-into {
+      outline: 3px solid var(--accent);
+    }
+
+    ul.links li.dragging {
+      opacity: 0.4;
+    }
+
     input.rename {
       flex: 1;
       min-width: 0;
@@ -250,7 +267,7 @@
       </svg>
     </a>
     <a href="" title="Reload">NewwwTab</a>
-    <button id="edit" type="button" title="Edit mode: click a link or section title to rename it. Alt+click opens the data file at that line.">✏️</button>
+    <button id="edit" type="button" title="Edit mode: click a link or section title to rename it, drag a link to move it. Alt+click opens the data file at that line.">✏️</button>
     <a id="bookmarklet" class="src" title="Drag me to your bookmarks bar. Click the bookmark on any page to copy it as a NewwwTab link."
       href="javascript:(()=>{const t='- '+document.title.split(/ [-|–—] /)[0].trim()+' '+location.href;navigator.clipboard.writeText(t).then(()=>alert('Copied:\n'+t),()=>prompt('Copy this:',t))})()">📌 +NewwwTab</a>
   </h1>
@@ -266,7 +283,7 @@
     const API_URL = `https://api.github.com/repos/theo-armour/sandbox/contents/0-apps/newww-tab/${ DATA_URL }`;
     const BRANCH = 'main';
     const SETTINGS_KEY = 'newwwtab-settings';
-    const state = { editing: false, hoverTimer: null, lines: [] };
+    const state = { editing: false, hoverTimer: null, lines: [], drag: null };
     const settings = { token: '' }; // a GitHub token, kept in this browser only
 
     const loadSettings = () => Object.assign( settings, JSON.parse( localStorage.getItem( SETTINGS_KEY ) || '{}' ) );
@@ -416,6 +433,7 @@
             const li = document.createElement( 'li' );
             li.dataset.line = it.line;
             li.dataset.url = it.url || '';
+            li.draggable = state.editing;
 
             if ( it.ghUrl ) {
               const gh = document.createElement( 'a' );
@@ -488,12 +506,19 @@
       return res.text();
     };
 
+    // Redraws the board from the data file's lines, keeping each section open or closed as it was
+    const refresh = ( lines ) => {
+      const sections = () => [ ...document.querySelectorAll( 'details.section' ) ];
+      const wasOpen = sections().map( det => det.open );
+      state.lines = lines;
+      render( parseMarkdown( lines.join( '\n' ) ) );
+      sections().forEach( ( det, i ) => { if ( i in wasOpen ) det.open = wasOpen[ i ]; } );
+    };
+
     const init = async () => {
       try {
         const text = await loadText();
-        state.lines = text.split( '\n' );
-        const columns = parseMarkdown( text );
-        render( columns );
+        refresh( text.split( '\n' ) );
       } catch ( err ) {
         showError( `Could not load ${ DATA_URL }\n${ err.message }\n\nCheck that ${ DATA_URL } sits next to this file.` );
       }
@@ -521,25 +546,51 @@
       return line.slice( 0, at ) + newName + line.slice( at + oldName.length );
     };
 
-    // Commits one changed line of the data file to GitHub. Refuses if that line changed since the page loaded.
-    const saveRename = async ( lineNumber, oldName, newName, url ) => {
+    // Takes line `from` out of the file and puts it back just before or after line `anchor` (line numbers start at 1)
+    const moveLine = ( lines, from, anchor, after ) => {
+      const rest = lines.filter( ( line, i ) => i !== from - 1 );
+      const at = anchor - 1 - ( anchor > from ? 1 : 0 ); // where the anchor sits once the moved line is out
+      rest.splice( after ? at + 1 : at, 0, lines[ from - 1 ] );
+      return rest;
+    };
+
+    // Commits an edit of the data file to GitHub, then redraws the board from the result.
+    // `touched` lists the line numbers the edit relies on: it is refused if any changed since the page loaded.
+    const commitEdit = async ( touched, edit, message ) => {
       askForToken();
       const file = await ( await github() ).json();
       const lines = fromBase64( file.content ).split( '\n' );
-      const i = lineNumber - 1;
-      if ( lines[ i ] !== state.lines[ i ] ) throw new Error( `${ DATA_URL } has changed on GitHub. Reload the page, then try again.` );
-      lines[ i ] = renameInLine( lines[ i ], oldName, newName, url );
+      if ( touched.some( n => lines[ n - 1 ] !== state.lines[ n - 1 ] ) ) {
+        throw new Error( `${ DATA_URL } has changed on GitHub. Reload the page, then try again.` );
+      }
+      const newLines = edit( lines );
       await github( {
         method: 'PUT',
         body: JSON.stringify( {
-          message: `NewwwTab: rename "${ oldName }" to "${ newName }"`,
-          content: toBase64( lines.join( '\n' ) ),
+          message,
+          content: toBase64( newLines.join( '\n' ) ),
           sha: file.sha, // GitHub rejects the commit if the file moved on since we read it
           branch: BRANCH
         } )
       } );
-      state.lines[ i ] = lines[ i ];
+      refresh( newLines );
     };
+
+    // Runs an edit and reports how it went
+    const tryEdit = async ( touched, edit, message ) => {
+      try {
+        await commitEdit( touched, edit, message );
+        showError( '' );
+      } catch ( err ) {
+        showError( `Not saved: ${ err.message }` );
+      }
+    };
+
+    const saveRename = ( lineNumber, oldName, newName, url ) => tryEdit(
+      [ lineNumber ],
+      lines => lines.map( ( line, i ) => i === lineNumber - 1 ? renameInLine( line, oldName, newName, url ) : line ),
+      `NewwwTab: rename "${ oldName }" to "${ newName }"`
+    );
 
     // Turns a link's text or a section title into a text box. Enter saves; Escape or clicking away cancels.
     const startRename = ( el ) => {
@@ -554,25 +605,21 @@
         input.removeEventListener( 'blur', close ); // removing a focused box fires blur, which would close it twice
         target.hidden = false;
         input.remove();
+        if ( el.tagName === 'LI' ) el.draggable = state.editing;
       };
 
-      const onKey = async ( event ) => {
+      const onKey = ( event ) => {
         if ( event.key === 'Escape' ) close();
         if ( event.key !== 'Enter' ) return;
         const newName = input.value.trim();
         close();
         if ( !newName || newName === oldName ) return;
-        try {
-          await saveRename( Number( el.dataset.line ), oldName, newName, el.dataset.url );
-          target.textContent = newName;
-          showError( '' );
-        } catch ( err ) {
-          showError( `Not saved: ${ err.message }` );
-        }
+        saveRename( Number( el.dataset.line ), oldName, newName, el.dataset.url );
       };
 
       input.addEventListener( 'keydown', onKey );
       input.addEventListener( 'blur', close );
+      if ( el.tagName === 'LI' ) el.draggable = false; // so the mouse can select text in the box
       target.hidden = true;
       target.after( input );
       input.focus();
@@ -608,6 +655,59 @@
     const toggleEditing = () => {
       state.editing = !state.editing;
       document.body.classList.toggle( 'editing', state.editing );
+      document.querySelectorAll( 'ul.links li' ).forEach( li => { li.draggable = state.editing; } );
+    };
+
+    // Removes the line that shows where a dragged link would land
+    const clearDropMarks = () => document.querySelectorAll( '.drop-before, .drop-after, .drop-into' )
+      .forEach( el => el.classList.remove( 'drop-before', 'drop-after', 'drop-into' ) );
+
+    // Where a dragged link would land. Over a link: before or after it, by which half the mouse is in.
+    // Over a section title: at the end of that section.
+    const dropTarget = ( event ) => {
+      const li = event.target.closest( 'ul.links li' );
+      if ( li ) {
+        const box = li.getBoundingClientRect();
+        const after = event.clientY > box.top + box.height / 2;
+        return { el: li, anchor: Number( li.dataset.line ), after, mark: after ? 'drop-after' : 'drop-before' };
+      }
+      const sum = event.target.closest( 'details.section > summary' );
+      if ( !sum ) return null;
+      const last = sum.parentElement.querySelector( 'ul.links li:last-child' ) || sum;
+      return { el: sum, anchor: Number( last.dataset.line ), after: true, mark: 'drop-into' };
+    };
+
+    // In edit mode a link can be dragged to a new place, in its own section or another one
+    const onDragStart = ( event ) => {
+      const li = event.target.closest( 'ul.links li' );
+      if ( !state.editing || !li || event.target.tagName === 'INPUT' ) return;
+      state.drag = { line: Number( li.dataset.line ), name: li.querySelector( 'a:not(.gh), span' ).textContent };
+      event.dataTransfer.effectAllowed = 'move';
+      li.classList.add( 'dragging' );
+    };
+
+    const onDragOver = ( event ) => {
+      const target = state.drag && dropTarget( event );
+      if ( !target ) return;
+      event.preventDefault(); // tells the browser a drop is allowed here
+      if ( target.el.classList.contains( target.mark ) ) return;
+      clearDropMarks();
+      target.el.classList.add( target.mark );
+    };
+
+    const onDrop = ( event ) => {
+      const target = state.drag && dropTarget( event );
+      if ( !target ) return;
+      event.preventDefault();
+      const { line, name } = state.drag;
+      if ( target.anchor === line ) return;
+      tryEdit( [ line, target.anchor ], lines => moveLine( lines, line, target.anchor, target.after ), `NewwwTab: move "${ name }"` );
+    };
+
+    const onDragEnd = () => {
+      state.drag = null;
+      clearDropMarks();
+      document.querySelectorAll( '.dragging' ).forEach( el => el.classList.remove( 'dragging' ) );
     };
 
     // The bookmarklet is meant to be dragged to the bookmarks bar, not clicked here
@@ -619,6 +719,10 @@
     document.getElementById( 'edit' ).addEventListener( 'click', toggleEditing );
     document.getElementById( 'bookmarklet' ).addEventListener( 'click', onBookmarkletClick );
     document.getElementById( 'board' ).addEventListener( 'click', onBoardClick );
+    document.getElementById( 'board' ).addEventListener( 'dragstart', onDragStart );
+    document.getElementById( 'board' ).addEventListener( 'dragover', onDragOver );
+    document.getElementById( 'board' ).addEventListener( 'drop', onDrop );
+    document.getElementById( 'board' ).addEventListener( 'dragend', onDragEnd );
 
     loadSettings();
     init();
