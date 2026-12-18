@@ -234,6 +234,7 @@
 - threads https://www.threads.net/web/
 - instagram https://instagram.com/
 - tumblr https://tumblr.com/
+- mistral.ai https://mistral.ai/news/mistral-5/
 
 ### + apps
 - plaud https://web.plaud.ai/
