@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="revised" content="2026-12-17 18:35">
+  <meta name="revised" content="2026-12-17 18:43">
   <title>NewwwTab</title>
   <link rel="icon" href="./favicon-newww-tab.svg" type="image/svg+xml">
   <style>
@@ -619,8 +619,10 @@
       try {
         await commitEdit( touched, edit, message );
         showError( '' );
+        return true;
       } catch ( err ) {
         showError( `Not saved: ${ err.message }` );
+        return false;
       }
     };
 
@@ -703,8 +705,8 @@
     // Where the dragged thing would land: before or after what the mouse is over, by which half it is in.
     // A section lands before or after another section. A link lands before or after another link,
     // or, over a section title, at the end of that section.
-    const dropTarget = ( event ) => {
-      if ( state.drag.kind === 'section' ) {
+    const dropTarget = ( event, kind ) => {
+      if ( kind === 'section' ) {
         const det = event.target.closest( 'details.section' );
         if ( !det ) return null;
         const box = det.getBoundingClientRect();
@@ -723,18 +725,29 @@
       return { el: sum, anchor: Number( last.dataset.line ), after: true, mark: 'drop-into' };
     };
 
-    // In edit mode a link can be dragged to a new place, and a section (by its title) to a new place in any column
+    // In edit mode a link can be dragged to a new place, and a section (by its title) to a new place in any column.
+    // In any mode, a link dragged in from another tab or window is added where it is dropped.
     const onDragStart = ( event ) => {
-      const el = event.target.closest( DRAGGABLES );
-      if ( !state.editing || !el || event.target.tagName === 'INPUT' ) return;
+      state.drag = { kind: 'none' }; // a drag that begins on this page is never a link from outside
+      const from = event.target.nodeType === 1 ? event.target : event.target.parentElement;
+      const el = from.closest( DRAGGABLES );
+      if ( !state.editing || !el || from.tagName === 'INPUT' ) return;
       const kind = el.tagName === 'LI' ? 'link' : 'section';
       state.drag = { kind, line: Number( el.dataset.line ), name: el.querySelector( 'a:not(.gh), span' ).textContent };
       event.dataTransfer.effectAllowed = 'move';
       ( kind === 'link' ? el : el.parentElement ).classList.add( 'dragging' );
     };
 
+    // What is being dragged: 'link' or 'section' from this page, 'outside' for a web address
+    // dragged in from another tab or window, or 'none' for anything else
+    const dragKind = ( event ) => {
+      if ( state.drag ) return state.drag.kind;
+      return event.dataTransfer.types.includes( 'text/uri-list' ) ? 'outside' : 'none';
+    };
+
     const onDragOver = ( event ) => {
-      const target = state.drag && dropTarget( event );
+      const kind = dragKind( event );
+      const target = kind !== 'none' && dropTarget( event, kind );
       if ( !target ) return;
       event.preventDefault(); // tells the browser a drop is allowed here
       if ( target.el.classList.contains( target.mark ) ) return;
@@ -742,11 +755,52 @@
       target.el.classList.add( target.mark );
     };
 
+    // A drag from outside never tells this page it ended, so tidy up when it leaves the board
+    const onDragLeave = ( event ) => {
+      if ( !event.currentTarget.contains( event.relatedTarget ) ) clearDropMarks();
+    };
+
+    // Reads the address and a short name out of a link dropped in from outside.
+    // The name is the link's text or the page title up to its first " - " or " | "; failing that, the site's name.
+    const droppedLink = ( data ) => {
+      const url = data.getData( 'text/uri-list' ).split( /\r?\n/ ).find( line => line && !line.startsWith( '#' ) );
+      if ( !url || !/^\S+:\/\/\S+$/.test( url ) ) return null;
+      const firefoxTitle = data.getData( 'text/x-moz-url' ).split( /\r?\n/ )[ 1 ];
+      const anchor = new DOMParser().parseFromString( data.getData( 'text/html' ), 'text/html' ).querySelector( 'a' );
+      const title = ( firefoxTitle || ( anchor ? anchor.textContent : '' ) ).replace( /\s+/g, ' ' ).trim();
+      const short = title.split( / [-|–—] / )[ 0 ].trim();
+      const site = new URL( url ).hostname.replace( /^www\./, '' ) || 'link';
+      return { name: short && !short.includes( '://' ) ? short : site, url };
+    };
+
+    const insertLine = ( lines, anchor, after, text ) => {
+      const at = after ? anchor : anchor - 1;
+      return [ ...lines.slice( 0, at ), text, ...lines.slice( at ) ];
+    };
+
+    // Adds a link dropped in from outside, then opens its name for editing so it can be shortened
+    const addLink = async ( link, target ) => {
+      const edit = lines => insertLine( lines, target.anchor, target.after, `- ${ link.name } ${ link.url }` );
+      const saved = await tryEdit( [ target.anchor ], edit, `NewwwTab: add "${ link.name }"` );
+      const li = saved && document.querySelector( `ul.links li[data-line="${ target.after ? target.anchor + 1 : target.anchor }"]` );
+      if ( !li ) return;
+      li.closest( 'details' ).open = true;
+      startRename( li );
+    };
+
     const onDrop = ( event ) => {
-      const target = state.drag && dropTarget( event );
+      const kind = dragKind( event );
+      const target = kind !== 'none' && dropTarget( event, kind );
       if ( !target ) return;
       event.preventDefault();
-      const { kind, line, name } = state.drag;
+      clearDropMarks();
+      if ( kind === 'outside' ) {
+        const link = droppedLink( event.dataTransfer );
+        if ( link ) addLink( link, target );
+        else showError( 'Not added: that drop had no web address.' );
+        return;
+      }
+      const { line, name } = state.drag;
       if ( target.anchor === line ) return;
       const move = kind === 'section' ? moveSection : moveLine;
       const what = kind === 'section' ? 'section ' : '';
@@ -768,10 +822,11 @@
     document.getElementById( 'edit' ).addEventListener( 'click', toggleEditing );
     document.getElementById( 'bookmarklet' ).addEventListener( 'click', onBookmarkletClick );
     document.getElementById( 'board' ).addEventListener( 'click', onBoardClick );
-    document.getElementById( 'board' ).addEventListener( 'dragstart', onDragStart );
+    document.addEventListener( 'dragstart', onDragStart );
+    document.addEventListener( 'dragend', onDragEnd );
     document.getElementById( 'board' ).addEventListener( 'dragover', onDragOver );
+    document.getElementById( 'board' ).addEventListener( 'dragleave', onDragLeave );
     document.getElementById( 'board' ).addEventListener( 'drop', onDrop );
-    document.getElementById( 'board' ).addEventListener( 'dragend', onDragEnd );
 
     loadSettings();
     init();
