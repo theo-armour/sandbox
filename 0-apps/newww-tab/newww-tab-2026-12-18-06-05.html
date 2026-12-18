@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="revised" content="2026-12-17 18:50">
+  <meta name="revised" content="2026-12-17 19:21">
   <title>NewwwTab</title>
   <link rel="icon" href="./favicon-newww-tab.svg" type="image/svg+xml">
   <style>
@@ -20,7 +20,8 @@
       --hover-bg: #eef3fb;
       --gh-bg: #eaecef;
       --gh-fg: #586069;
-      --col-width: 6.75rem;
+      --col-width: 6.75rem; /* the widest a column may be; each one shrinks to its longest text */
+      --col-min: 4rem;
       --gap: 0.3rem;
     }
 
@@ -91,15 +92,14 @@
       padding-bottom: 0.5rem;
     }
 
+    /* fitColumns() in the script sets each column's width to its longest text, within these limits */
     .column {
-      flex: 0 0 var(--col-width);
+      flex: 0 0 auto;
+      min-width: var(--col-min);
+      max-width: var(--col-width);
       display: flex;
       flex-direction: column;
       gap: 0; /* var(--gap); */
-    }
-
-    .column>h2 {
-      display: none;
     }
 
     details.section {
@@ -225,7 +225,7 @@
       cursor: pointer;
     }
 
-    /* A line showing where a dragged link would land */
+    /* A line showing where a dragged link, section or column would land */
     ul.links li.drop-before {
       box-shadow: inset 0 3px 0 var(--accent);
     }
@@ -236,6 +236,31 @@
 
     body.editing details.section>summary.drop-into {
       outline: 3px solid var(--accent);
+    }
+
+    .column.drop-before {
+      border-left: 4px solid var(--accent);
+    }
+
+    .column.drop-after {
+      border-right: 4px solid var(--accent);
+    }
+
+    /* A column's handle: drag it to move the column, ✕ to delete it. Only shown in edit mode */
+    .col-bar {
+      display: none;
+    }
+
+    body.editing .col-bar {
+      display: flex;
+      align-items: center;
+      margin-bottom: var(--gap);
+      padding: 0 0.3rem;
+      border: 1px dashed var(--accent);
+      border-radius: 6px;
+      color: var(--muted);
+      font-size: 0.75rem;
+      cursor: grab;
     }
 
     details.section.drop-before {
@@ -250,7 +275,7 @@
       opacity: 0.4;
     }
 
-    /* The delete button of a link and the add-section button of a column only show in edit mode */
+    /* The ✕ buttons and the ＋ section and ＋ column buttons only show in edit mode */
     .del,
     .add-section {
       display: none;
@@ -271,8 +296,14 @@
       color: #c00;
     }
 
-    body.editing ul.links li:hover .del {
+    body.editing ul.links li:hover .del,
+    body.editing .col-bar .del {
       display: inline;
+    }
+
+    body.editing details.section>summary:hover .del {
+      display: inline;
+      float: right;
     }
 
     body.editing .add-section {
@@ -285,6 +316,12 @@
       font-size: 0.75rem;
     }
 
+    body.editing .add-column {
+      flex: 0 0 var(--col-width);
+      width: var(--col-width);
+      margin-top: 0;
+    }
+
     .add-section:hover {
       background: var(--hover-bg);
     }
@@ -295,6 +332,21 @@
       width: 100%;
       font: inherit;
       padding: 0 0.2rem;
+    }
+
+    /* The scratch pad in the title bar: one line high, and it can be dragged larger by its corner */
+    #scratch {
+      flex: 0 1 18rem;
+      min-width: 6rem;
+      padding: 0.1rem 0.3rem;
+      border: 1px solid var(--card-border);
+      border-radius: 3px;
+      background: var(--card-bg);
+      color: var(--fg);
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 0.7rem;
+      line-height: 1.3;
+      resize: both;
     }
 
     #error:empty {
@@ -314,9 +366,11 @@
       </svg>
     </a>
     <a href="" title="Reload">NewwwTab</a>
-    <button id="edit" type="button" title="Edit mode: click a link or section title to rename it, drag a link or a section title to move it, ✕ deletes a link, ＋ section adds one. Alt+click opens the data file at that line.">✏️</button>
+    <button id="edit" type="button" title="Edit mode: click a link or section title to rename it, drag a link or a section title to move it, drag a column by its handle, ✕ deletes a link, a section or a column, ＋ adds a section or a column. Alt+click opens the data file at that line.">✏️</button>
     <a id="bookmarklet" class="src" title="Drag me to your bookmarks bar. Click the bookmark on any page to copy it as a NewwwTab link."
       href="javascript:(()=>{const t='- '+document.title.split(/ [-|–—] /)[0].trim()+' '+location.href;navigator.clipboard.writeText(t).then(()=>alert('Copied:\n'+t),()=>prompt('Copy this:',t))})()">📌 +NewwwTab</a>
+    <textarea id="scratch" rows="1" spellcheck="false" placeholder="scratch pad" aria-label="Scratch pad"
+      title="Scratch pad: park text here to cut, copy and paste. It stays in this browser until you clear it."></textarea>
   </h1>
   <div id="board"></div>
   <div id="error"></div>
@@ -326,14 +380,16 @@
     const GITHUB_DEV_URL = `https://github.dev/theo-armour/sandbox/blob/main/0-apps/newww-tab/${ DATA_URL }`;
     const isLocal = location.protocol === 'file:';
     const HOVER_DELAY = 300; // ms before a hovered section opens
-    // Renames are committed to the data file on GitHub through this address
+    // Every edit is committed to the data file on GitHub through this address
     const API_URL = `https://api.github.com/repos/theo-armour/sandbox/contents/0-apps/newww-tab/${ DATA_URL }`;
     const BRANCH = 'main';
     const SETTINGS_KEY = 'newwwtab-settings';
-    const DRAGGABLES = 'ul.links li, details.section > summary'; // what can be dragged in edit mode
+    const DRAGGABLES = 'ul.links li, details.section > summary, .col-bar'; // what can be dragged in edit mode
+    const NEW_SECTION = '### + New section'; // the data file line of a section just added
     const state = { editing: false, hoverTimer: null, lines: [], drag: null };
-    // Kept in this browser only: a GitHub token, and which sections you have opened or closed (by title)
-    const settings = { token: '', open: {} };
+    // Kept in this browser only: a GitHub token, which sections you have opened or closed (by title),
+    // and the text in the scratch pad
+    const settings = { token: '', open: {}, scratch: '' };
 
     const loadSettings = () => Object.assign( settings, JSON.parse( localStorage.getItem( SETTINGS_KEY ) || '{}' ) );
     const saveSettings = () => localStorage.setItem( SETTINGS_KEY, JSON.stringify( settings ) );
@@ -348,8 +404,9 @@
       else window.open( editUrl( line ), '_blank', 'noopener' );
     };
 
-    const parseMarkdown = ( text ) => {
-      const lines = text.split( /\r?\n/ );
+    // Turns the data file's lines into columns of sections of links.
+    // ## starts a column (its text is never shown), ### a section, - a link.
+    const parseMarkdown = ( lines ) => {
       const columns = [];
       let currentColumn = null;
       let currentSection = null;
@@ -363,14 +420,14 @@
         const item = line.match( /^\s*-\s+(.+)$/ );
 
         if ( h2 && !h3 ) {
-          currentColumn = { title: h2[ 1 ].trim(), sections: [], line: i + 1 };
+          currentColumn = { sections: [], line: i + 1 };
           columns.push( currentColumn );
           currentSection = null;
           continue;
         }
         if ( h3 ) {
           if ( !currentColumn ) {
-            currentColumn = { title: '', sections: [] };
+            currentColumn = { sections: [] }; // sections before any ## still get a column
             columns.push( currentColumn );
           }
           const rawTitle = h3[ 1 ].trim();
@@ -442,103 +499,123 @@
       }
     };
 
+    // A small button such as ✕ or ＋ section. These only show in edit mode.
+    const button = ( className, text, title ) => {
+      const el = document.createElement( 'button' );
+      el.type = 'button';
+      el.className = className;
+      el.textContent = text;
+      el.title = title;
+      return el;
+    };
+
+    const delButton = ( title ) => button( 'del', '✕', title );
+
+    // A link that opens in a new tab and shows its address as a tooltip
+    const anchor = ( href, text, className = '' ) => {
+      const a = document.createElement( 'a' );
+      a.className = className;
+      a.href = href;
+      a.textContent = text;
+      a.title = href;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      return a;
+    };
+
+    // One link: an optional one-letter badge, the name, and a ✕
+    const linkItem = ( it ) => {
+      const li = document.createElement( 'li' );
+      li.dataset.line = it.line;
+      li.dataset.url = it.url || '';
+      li.draggable = state.editing;
+
+      if ( it.ghUrl ) li.appendChild( anchor( it.ghUrl, it.ghLabel, 'gh' ) );
+
+      if ( it.url ) {
+        li.appendChild( anchor( it.url, it.name ) );
+      } else {
+        const span = document.createElement( 'span' );
+        span.textContent = it.name;
+        li.appendChild( span );
+      }
+
+      li.appendChild( delButton( 'Delete this link' ) );
+      return li;
+    };
+
+    // One section: a title that opens and closes it, and its links
+    const sectionBox = ( sec ) => {
+      const det = document.createElement( 'details' );
+      det.className = 'section';
+      // Your own last choice wins; otherwise the + or - in the data file decides
+      det.open = sec.title in settings.open ? settings.open[ sec.title ] : sec.open;
+      det.addEventListener( 'mouseleave', onSectionLeave );
+
+      const sum = document.createElement( 'summary' );
+      const titleEl = document.createElement( 'span' );
+      titleEl.textContent = sec.title;
+      sum.appendChild( titleEl );
+      sum.appendChild( delButton( 'Delete this section and its links' ) );
+      sum.dataset.line = sec.line;
+      sum.draggable = state.editing;
+      sum.addEventListener( 'mouseenter', onSummaryEnter );
+      det.appendChild( sum );
+
+      const ul = document.createElement( 'ul' );
+      ul.className = 'links';
+      sec.items.forEach( it => ul.appendChild( linkItem( it ) ) );
+      det.appendChild( ul );
+      return det;
+    };
+
+    // A column's handle, shown in edit mode: drag it to move the column, ✕ to delete it
+    const columnBar = ( col ) => {
+      const bar = document.createElement( 'div' );
+      bar.className = 'col-bar';
+      bar.textContent = '⋮⋮'; // kept short so it fits the narrowest column
+      bar.title = 'Drag to move this column';
+      bar.draggable = state.editing;
+      bar.dataset.col = col.line;
+      bar.dataset.sections = col.sections.length;
+      bar.dataset.links = col.sections.reduce( ( sum, sec ) => sum + sec.items.length, 0 );
+      bar.appendChild( delButton( 'Delete this column and everything in it' ) );
+      return bar;
+    };
+
+    // Sections of only file:// links can't open from a web page, so they are hidden there
+    const isShown = ( sec ) => {
+      const urls = sec.items.filter( it => it.url ).map( it => it.url );
+      const localOnly = urls.length > 0 && urls.every( url => url.startsWith( 'file:' ) );
+      return isLocal || !localOnly;
+    };
+
+    // One column: its handle, its sections, and a ＋ section button
+    const columnBox = ( col ) => {
+      const colEl = document.createElement( 'div' );
+      colEl.className = 'column';
+
+      // A column with no ## line of its own in the data file can't be moved or deleted, so it gets no handle
+      if ( col.line ) {
+        colEl.dataset.col = col.line;
+        colEl.appendChild( columnBar( col ) );
+      }
+
+      col.sections.filter( isShown ).forEach( sec => colEl.appendChild( sectionBox( sec ) ) );
+
+      // The new section goes after the column's last section, or after its ## heading if it has none
+      const lastSection = col.sections[ col.sections.length - 1 ];
+      const add = button( 'add-section', '＋ section', 'Add a section at the foot of this column' );
+      add.dataset.after = lastSection ? lastSection.line : col.line;
+      colEl.appendChild( add );
+      return colEl;
+    };
+
     const render = ( columns ) => {
       const board = document.getElementById( 'board' );
       board.textContent = '';
-
-      for ( const col of columns ) {
-        const colEl = document.createElement( 'div' );
-        colEl.className = 'column';
-
-        if ( col.title ) {
-          const h2 = document.createElement( 'h2' );
-          h2.textContent = col.title;
-          colEl.appendChild( h2 );
-        }
-
-        for ( const sec of col.sections ) {
-          // Sections of only file:// links can't open from a web page, so hide them there
-          const links = sec.items.filter( it => it.url );
-          const localOnly = links.length > 0 && links.every( it => it.url.startsWith( 'file:' ) );
-          if ( localOnly && !isLocal ) continue;
-
-          const det = document.createElement( 'details' );
-          det.className = 'section';
-          // Your own last choice wins; otherwise the + or - in the data file decides
-          det.open = sec.title in settings.open ? settings.open[ sec.title ] : sec.open;
-
-          const sum = document.createElement( 'summary' );
-          const titleEl = document.createElement( 'span' );
-          titleEl.textContent = sec.title;
-          sum.appendChild( titleEl );
-          sum.dataset.line = sec.line;
-          sum.draggable = state.editing;
-          sum.addEventListener( 'mouseenter', onSummaryEnter );
-          det.addEventListener( 'mouseleave', onSectionLeave );
-          det.appendChild( sum );
-
-          const ul = document.createElement( 'ul' );
-          ul.className = 'links';
-
-          for ( const it of sec.items ) {
-            const li = document.createElement( 'li' );
-            li.dataset.line = it.line;
-            li.dataset.url = it.url || '';
-            li.draggable = state.editing;
-
-            if ( it.ghUrl ) {
-              const gh = document.createElement( 'a' );
-              gh.className = 'gh';
-              gh.href = it.ghUrl;
-              gh.textContent = it.ghLabel;
-              gh.title = it.ghUrl;
-              gh.target = '_blank';
-              gh.rel = 'noopener';
-              li.appendChild( gh );
-            }
-
-            if ( it.url ) {
-              const a = document.createElement( 'a' );
-              a.href = it.url;
-              a.textContent = it.name;
-              a.title = it.url;
-              a.target = '_blank';
-              a.rel = 'noopener';
-              li.appendChild( a );
-            } else {
-              const span = document.createElement( 'span' );
-              span.textContent = it.name;
-              li.appendChild( span );
-            }
-
-            // Shown in edit mode, when the mouse is over the link
-            const del = document.createElement( 'button' );
-            del.type = 'button';
-            del.className = 'del';
-            del.textContent = '✕';
-            del.title = 'Delete this link';
-            li.appendChild( del );
-
-            ul.appendChild( li );
-          }
-
-          det.appendChild( ul );
-          colEl.appendChild( det );
-        }
-
-        // Shown in edit mode: adds a section at the foot of this column.
-        // It remembers the line the new section goes after: the column's last section, or its ## heading.
-        const lastSection = col.sections[ col.sections.length - 1 ];
-        const add = document.createElement( 'button' );
-        add.type = 'button';
-        add.className = 'add-section';
-        add.textContent = '＋ section';
-        add.title = 'Add a section at the foot of this column';
-        add.dataset.after = lastSection ? lastSection.line : col.line;
-        colEl.appendChild( add );
-
-        board.appendChild( colEl );
-      }
+      columns.forEach( col => board.appendChild( columnBox( col ) ) );
+      board.appendChild( button( 'add-section add-column', '＋ column', 'Add a column at the right, with one empty section' ) );
     };
 
     const showError = ( msg ) => {
@@ -579,15 +656,29 @@
     // Redraws the board from the data file's lines, keeping each section open or closed as it was
     const refresh = ( lines ) => {
       const sections = () => [ ...document.querySelectorAll( 'details.section' ) ];
-      const title = ( det ) => det.querySelector( 'summary' ).textContent;
+      const title = ( det ) => det.querySelector( 'summary span' ).textContent;
       const wasOpen = sections().map( det => det.open );
       const wasOpenByTitle = new Map( sections().map( det => [ title( det ), det.open ] ) );
       state.lines = lines;
-      render( parseMarkdown( lines.join( '\n' ) ) );
+      render( parseMarkdown( lines ) );
       // A moved section is found by its title; a renamed one by its place
       sections().forEach( ( det, i ) => {
         if ( wasOpenByTitle.has( title( det ) ) ) det.open = wasOpenByTitle.get( title( det ) );
         else if ( i in wasOpen ) det.open = wasOpen[ i ];
+      } );
+      fitColumns();
+    };
+
+    // Makes each column as wide as its longest link or section title, and no wider.
+    // Closed sections are opened for the measuring, so a column does not jump when one opens later.
+    const fitColumns = () => {
+      document.querySelectorAll( '.column' ).forEach( colEl => {
+        const closed = [ ...colEl.querySelectorAll( 'details.section:not([open])' ) ];
+        closed.forEach( det => { det.open = true; } );
+        colEl.style.width = 'max-content';
+        const width = Math.ceil( colEl.getBoundingClientRect().width ) + 1; // a spare pixel, so no name is cut by rounding
+        colEl.style.width = `${ width }px`;
+        closed.forEach( det => { det.open = false; } );
       } );
     };
 
@@ -630,26 +721,42 @@
       return rest;
     };
 
-    // A section is its ### line and everything under it, up to the next ## or ### heading.
-    // Returns the index just past the section that starts at index `start`.
-    const sectionEnd = ( lines, start ) => {
-      const next = lines.findIndex( ( line, i ) => i > start && /^###?\s/.test( line ) );
-      if ( next >= 0 ) return next;
-      return lines[ lines.length - 1 ] === '' ? lines.length - 1 : lines.length; // keep the file's final newline in place
+    const isBlank = ( line ) => line.trim() === '';
+
+    // Where the file's content stops: before the empty last piece that a final newline leaves behind
+    const fileEnd = ( lines ) => lines[ lines.length - 1 ] === '' ? lines.length - 1 : lines.length;
+
+    // The index just past the block that starts at index `start`: the next matching heading, or the file's end
+    const blockEnd = ( lines, start, heading ) => {
+      const next = lines.findIndex( ( line, i ) => i > start && heading.test( line ) );
+      return next >= 0 ? next : fileEnd( lines );
     };
 
-    // Moves the whole section that starts at line `from` to just before or after the section at line `anchor`
-    const moveSection = ( lines, from, anchor, after ) => {
+    // A section is its ### line and everything under it, up to the next ## or ### heading
+    const sectionEnd = ( lines, start ) => blockEnd( lines, start, /^###?\s/ );
+
+    // A column is its ## line and everything under it, up to the next ## heading
+    const columnEnd = ( lines, start ) => blockEnd( lines, start, /^##\s/ );
+
+    // Moves the block that starts at line `from` to just before or after the block that starts at line `anchor`.
+    // `endOf` is sectionEnd or columnEnd, and says where a block stops.
+    const moveBlock = ( lines, from, anchor, after, endOf ) => {
       const start = from - 1;
-      const end = sectionEnd( lines, start );
+      const end = endOf( lines, start );
       const block = lines.slice( start, end );
-      if ( block[ block.length - 1 ] !== '' ) block.push( '' ); // a blank line keeps sections apart in the file
-      const to = after ? sectionEnd( lines, anchor - 1 ) : anchor - 1;
+      if ( !isBlank( block[ block.length - 1 ] ) ) block.push( '' ); // a blank line keeps blocks apart in the file
+      const to = after ? endOf( lines, anchor - 1 ) : anchor - 1;
       if ( to >= start && to <= end ) return lines; // already there
       const rest = [ ...lines.slice( 0, start ), ...lines.slice( end ) ];
       rest.splice( to > start ? to - ( end - start ) : to, 0, ...block );
       return rest;
     };
+
+    const moveSection = ( lines, from, anchor, after ) => moveBlock( lines, from, anchor, after, sectionEnd );
+    const moveColumn = ( lines, from, anchor, after ) => moveBlock( lines, from, anchor, after, columnEnd );
+
+    // Takes the block that starts at line `from` out of the file
+    const removeBlock = ( lines, from, endOf ) => [ ...lines.slice( 0, from - 1 ), ...lines.slice( endOf( lines, from - 1 ) ) ];
 
     // Commits an edit of the data file to GitHub, then redraws the board from the result.
     // `touched` lists the line numbers the edit relies on: it is refused if any changed since the page loaded.
@@ -740,20 +847,59 @@
       tryEdit( [ line ], lines => lines.filter( ( text, i ) => i !== line - 1 ), `NewwwTab: delete "${ name }"` );
     };
 
-    // Adds an empty section where the section (or column heading) at line `after` ends,
-    // then opens its title for editing
-    const addSection = async ( after ) => {
-      const made = {};
-      const edit = ( lines ) => {
-        const at = sectionEnd( lines, after - 1 );
-        const before = lines[ at - 1 ] === '' ? [] : [ '' ]; // blank lines keep sections apart in the file
-        const behind = lines[ at ] ? [ '' ] : [];
-        made.line = at + before.length + 1;
-        return [ ...lines.slice( 0, at ), ...before, '### + New section', ...behind, ...lines.slice( at ) ];
-      };
-      const saved = await tryEdit( [ after ], edit, 'NewwwTab: add a section' );
-      const sum = saved && document.querySelector( `summary[data-line="${ made.line }"]` );
+    // Puts new lines into the file at index `at`, with blank lines around them so blocks stay apart
+    const insertBlock = ( lines, at, block ) => {
+      const before = isBlank( lines[ at - 1 ] ) ? [] : [ '' ];
+      const behind = at < fileEnd( lines ) && !isBlank( lines[ at ] ) ? [ '' ] : [];
+      return [ ...lines.slice( 0, at ), ...before, ...block, ...behind, ...lines.slice( at ) ];
+    };
+
+    // Runs an edit that adds a "New section", then opens that section's title for editing.
+    // The new section is the first one at or after the place where the file changed.
+    const addThenName = async ( touched, edit, message ) => {
+      const old = state.lines;
+      if ( !await tryEdit( touched, edit, message ) ) return;
+      const changed = state.lines.findIndex( ( line, i ) => line !== old[ i ] );
+      const line = state.lines.indexOf( NEW_SECTION, Math.max( changed, 0 ) ) + 1;
+      const sum = document.querySelector( `summary[data-line="${ line }"]` );
       if ( sum ) startRename( sum );
+    };
+
+    // Adds an empty section where the section (or column heading) at line `after` ends
+    const addSection = ( after ) => addThenName(
+      [ after ],
+      lines => insertBlock( lines, sectionEnd( lines, after - 1 ), [ NEW_SECTION ] ),
+      'NewwwTab: add a section'
+    );
+
+    // Adds a column at the end of the data file, with one empty section in it.
+    // A column's own ## text is never shown, so it is not asked for.
+    const addColumn = () => addThenName(
+      [],
+      lines => insertBlock( lines, fileEnd( lines ), [ '## New column', '', NEW_SECTION ] ),
+      'NewwwTab: add a column'
+    );
+
+    // "1 link", "2 links"
+    const count = ( n, word ) => `${ n } ${ word }${ Number( n ) === 1 ? '' : 's' }`;
+
+    // Takes a whole column, with its sections and links, out of the data file, after asking
+    const deleteColumn = ( bar ) => {
+      const { col, sections, links } = bar.dataset;
+      if ( !confirm( `Delete this column, with its ${ count( sections, 'section' ) } and ${ count( links, 'link' ) }?` ) ) return;
+      tryEdit( [ Number( col ) ], lines => removeBlock( lines, Number( col ), columnEnd ), 'NewwwTab: delete a column' );
+    };
+
+    // Takes a whole section, title and links, out of the data file, after asking
+    const deleteSection = async ( sum ) => {
+      const name = sum.querySelector( 'span' ).textContent;
+      const line = Number( sum.dataset.line );
+      const links = sum.parentElement.querySelectorAll( 'ul.links li' ).length;
+      if ( !confirm( `Delete section "${ name }" and its ${ count( links, 'link' ) }?` ) ) return;
+      const saved = await tryEdit( [ line ], lines => removeBlock( lines, line, sectionEnd ), `NewwwTab: delete section "${ name }"` );
+      if ( !saved ) return;
+      delete settings.open[ name ]; // nothing left to remember
+      saveSettings();
     };
 
     // In edit mode, clicking a link or section title renames it; with Alt it jumps to its line in the data file.
@@ -761,8 +907,14 @@
     const onBoardClick = ( event ) => {
       const del = event.target.closest( '.del' );
       const add = event.target.closest( '.add-section' );
-      if ( del ) return deleteLink( del.closest( 'li' ) );
-      if ( add ) return addSection( Number( add.dataset.after ) );
+      if ( del ) {
+        event.preventDefault(); // the ✕ of a section title must not fold the section
+        const li = del.closest( 'li' );
+        const sum = del.closest( 'summary' );
+        if ( li ) return deleteLink( li );
+        return sum ? deleteSection( sum ) : deleteColumn( del.closest( '.col-bar' ) );
+      }
+      if ( add ) return add.classList.contains( 'add-column' ) ? addColumn() : addSection( Number( add.dataset.after ) );
       const el = event.target.closest( '[data-line]' );
       if ( !el ) return;
       if ( event.target.tagName === 'INPUT' ) {
@@ -786,7 +938,7 @@
         delete peeking.dataset.peek;
       }
       // Remember the choice: a peeked section stays open, any other is about to flip
-      settings.open[ el.textContent ] = peeking ? true : !el.parentElement.open;
+      settings.open[ el.querySelector( 'span' ).textContent ] = peeking ? true : !el.parentElement.open;
       saveSettings();
     };
 
@@ -796,47 +948,53 @@
       document.querySelectorAll( DRAGGABLES ).forEach( el => { el.draggable = state.editing; } );
     };
 
-    // Removes the line that shows where a dragged link would land
+    // Removes the line that shows where the dragged thing would land
     const clearDropMarks = () => document.querySelectorAll( '.drop-before, .drop-after, .drop-into' )
       .forEach( el => el.classList.remove( 'drop-before', 'drop-after', 'drop-into' ) );
 
-    // Where the dragged thing would land: before or after what the mouse is over, by which half it is in.
-    // A section lands before or after another section. A link lands before or after another link,
-    // or, over a section title, at the end of that section.
+    // A place to land beside `el`: after it if the mouse is in its far half, else before it.
+    // `anchor` is the data file line that `el` starts at. Columns sit side by side, so they pass `sideways`.
+    const beside = ( el, anchor, event, sideways ) => {
+      const box = el.getBoundingClientRect();
+      const after = sideways ? event.clientX > box.left + box.width / 2 : event.clientY > box.top + box.height / 2;
+      return { el, anchor: Number( anchor ), after, mark: after ? 'drop-after' : 'drop-before' };
+    };
+
+    // Where the dragged thing would land, or null if not here.
+    // A column lands beside another column, a section beside another section.
+    // A link lands beside another link or, over a section title, at the end of that section.
     const dropTarget = ( event, kind ) => {
+      if ( kind === 'column' ) {
+        const colEl = event.target.closest( '.column[data-col]' );
+        return colEl && beside( colEl, colEl.dataset.col, event, true );
+      }
       if ( kind === 'section' ) {
         const det = event.target.closest( 'details.section' );
-        if ( !det ) return null;
-        const box = det.getBoundingClientRect();
-        const after = event.clientY > box.top + box.height / 2;
-        return { el: det, anchor: Number( det.querySelector( 'summary' ).dataset.line ), after, mark: after ? 'drop-after' : 'drop-before' };
+        return det && beside( det, det.querySelector( 'summary' ).dataset.line, event );
       }
       const li = event.target.closest( 'ul.links li' );
-      if ( li ) {
-        const box = li.getBoundingClientRect();
-        const after = event.clientY > box.top + box.height / 2;
-        return { el: li, anchor: Number( li.dataset.line ), after, mark: after ? 'drop-after' : 'drop-before' };
-      }
+      if ( li ) return beside( li, li.dataset.line, event );
       const sum = event.target.closest( 'details.section > summary' );
       if ( !sum ) return null;
       const last = sum.parentElement.querySelector( 'ul.links li:last-child' ) || sum;
       return { el: sum, anchor: Number( last.dataset.line ), after: true, mark: 'drop-into' };
     };
 
-    // In edit mode a link can be dragged to a new place, and a section (by its title) to a new place in any column.
+    // In edit mode a link, a section (by its title) or a column (by its handle) can be dragged to a new place.
     // In any mode, a link dragged in from another tab or window is added where it is dropped.
     const onDragStart = ( event ) => {
       state.drag = { kind: 'none' }; // a drag that begins on this page is never a link from outside
       const from = event.target.nodeType === 1 ? event.target : event.target.parentElement;
       const el = from.closest( DRAGGABLES );
       if ( !state.editing || !el || from.tagName === 'INPUT' ) return;
-      const kind = el.tagName === 'LI' ? 'link' : 'section';
-      state.drag = { kind, line: Number( el.dataset.line ), name: el.querySelector( 'a:not(.gh), span' ).textContent };
+      const kind = el.tagName === 'LI' ? 'link' : el.tagName === 'SUMMARY' ? 'section' : 'column';
+      const named = el.querySelector( 'a:not(.gh), span' ); // a column has no name
+      state.drag = { kind, line: Number( el.dataset.line || el.dataset.col ), name: named ? named.textContent : '' };
       event.dataTransfer.effectAllowed = 'move';
-      ( kind === 'link' ? el : el.parentElement ).classList.add( 'dragging' );
+      ( kind === 'link' ? el : el.parentElement ).classList.add( 'dragging' ); // dims the whole section or column
     };
 
-    // What is being dragged: 'link' or 'section' from this page, 'outside' for a web address
+    // What is being dragged: 'link', 'section' or 'column' from this page, 'outside' for a web address
     // dragged in from another tab or window, or 'none' for anything else
     const dragKind = ( event ) => {
       if ( state.drag ) return state.drag.kind;
@@ -862,15 +1020,16 @@
     // The name is the link's text or the page title up to its first " - " or " | "; failing that, the site's name.
     const droppedLink = ( data ) => {
       const url = data.getData( 'text/uri-list' ).split( /\r?\n/ ).find( line => line && !line.startsWith( '#' ) );
-      if ( !url || !/^\S+:\/\/\S+$/.test( url ) ) return null;
+      if ( !url || !/^(https?|file):\/\/\S+$/.test( url ) ) return null; // never a javascript: address
       const firefoxTitle = data.getData( 'text/x-moz-url' ).split( /\r?\n/ )[ 1 ];
-      const anchor = new DOMParser().parseFromString( data.getData( 'text/html' ), 'text/html' ).querySelector( 'a' );
-      const title = ( firefoxTitle || ( anchor ? anchor.textContent : '' ) ).replace( /\s+/g, ' ' ).trim();
+      const dragged = new DOMParser().parseFromString( data.getData( 'text/html' ), 'text/html' ).querySelector( 'a' );
+      const title = ( firefoxTitle || ( dragged ? dragged.textContent : '' ) ).replace( /\s+/g, ' ' ).trim();
       const short = title.split( / [-|–—] / )[ 0 ].trim();
       const site = new URL( url ).hostname.replace( /^www\./, '' ) || 'link';
       return { name: short && !short.includes( '://' ) ? short : site, url };
     };
 
+    // Puts one new line into the file just before or after line `anchor`
     const insertLine = ( lines, anchor, after, text ) => {
       const at = after ? anchor : anchor - 1;
       return [ ...lines.slice( 0, at ), text, ...lines.slice( at ) ];
@@ -900,9 +1059,9 @@
       }
       const { line, name } = state.drag;
       if ( target.anchor === line ) return;
-      const move = kind === 'section' ? moveSection : moveLine;
-      const what = kind === 'section' ? 'section ' : '';
-      tryEdit( [ line, target.anchor ], lines => move( lines, line, target.anchor, target.after ), `NewwwTab: move ${ what }"${ name }"` );
+      const move = { link: moveLine, section: moveSection, column: moveColumn }[ kind ];
+      const what = { link: `"${ name }"`, section: `section "${ name }"`, column: 'a column' }[ kind ];
+      tryEdit( [ line, target.anchor ], lines => move( lines, line, target.anchor, target.after ), `NewwwTab: move ${ what }` );
     };
 
     const onDragEnd = () => {
@@ -919,14 +1078,35 @@
 
     document.getElementById( 'edit' ).addEventListener( 'click', toggleEditing );
     document.getElementById( 'bookmarklet' ).addEventListener( 'click', onBookmarkletClick );
-    document.getElementById( 'board' ).addEventListener( 'click', onBoardClick );
+    // Drags are watched on the whole page, so one that starts anywhere here is known not to come from outside
     document.addEventListener( 'dragstart', onDragStart );
     document.addEventListener( 'dragend', onDragEnd );
-    document.getElementById( 'board' ).addEventListener( 'dragover', onDragOver );
-    document.getElementById( 'board' ).addEventListener( 'dragleave', onDragLeave );
-    document.getElementById( 'board' ).addEventListener( 'drop', onDrop );
 
+    const board = document.getElementById( 'board' );
+    board.addEventListener( 'click', onBoardClick );
+    board.addEventListener( 'dragover', onDragOver );
+    board.addEventListener( 'dragleave', onDragLeave );
+    board.addEventListener( 'drop', onDrop );
+
+    // The scratch pad saves as you type
+    const onScratchInput = ( event ) => {
+      settings.scratch = event.target.value;
+      saveSettings();
+    };
+
+    // When another tab saves its settings, take them up here too. Without this, a tab opened earlier
+    // would later save its old copy over the newer scratch pad text.
+    const onStorage = ( event ) => {
+      if ( event.key !== SETTINGS_KEY ) return;
+      loadSettings();
+      scratch.value = settings.scratch;
+    };
+
+    const scratch = document.getElementById( 'scratch' );
     loadSettings();
+    scratch.value = settings.scratch;
+    scratch.addEventListener( 'input', onScratchInput );
+    window.addEventListener( 'storage', onStorage );
     init();
   </script>
 
