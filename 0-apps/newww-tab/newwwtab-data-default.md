@@ -217,7 +217,7 @@
 
 
 
-### + MorGoogle
+### + MorGoog
 - g store https://store.google.com/
 - g payments https://payments.google.com/
 - g chat https://chat.google.com/
