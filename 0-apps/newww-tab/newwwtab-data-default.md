@@ -199,7 +199,7 @@
 - g fiMsg https://messages.google.com/web/
 - g fiAccnt https://fi.google.com
 
-### - GoogleDriv
+### - GoogDriv
 - g drive https://drive.google.com/
 - > stars https://drive.google.com/drive/starred
 - > theo22 https://drive.google.com/drive/folders/15KhLE7zV4TZhqu4d89x9K-HrubUm6rxV
