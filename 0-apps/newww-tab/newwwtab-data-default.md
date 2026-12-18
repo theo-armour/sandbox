@@ -176,7 +176,7 @@
 - > dd https://discord.com/channels/662267976984297473/@home
 - kaiber https://kaiber.ai
 - suno/chirp https://suno.com
-- Google Vids https://workspace.google.com/products/vids/
+- GoogleVids https://workspace.google.com/products/vids/
 
 ### - OfficeMS
 
