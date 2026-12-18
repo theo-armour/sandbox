@@ -348,8 +348,3 @@
 - gh https://github.com/plain-JavaScript/awesome-list
 
 
-## New column
-
-### + New section
-- news.ycombinator.com https://news.ycombinator.com/
-
