@@ -186,7 +186,7 @@
 
 ## Google
 
-### + Google Apps
+### + GooApps
 - google https://google.com/
 - g calendar https://calendar.google.com/
 - g contacts https://contacts.google.com/
