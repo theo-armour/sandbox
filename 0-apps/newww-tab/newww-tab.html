@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="revised" content="2026-12-17 18:55">
+  <meta name="revised" content="2026-12-17 18:58">
   <title>NewwwTab</title>
   <link rel="icon" href="./favicon-newww-tab.svg" type="image/svg+xml">
   <style>
@@ -238,6 +238,35 @@
       outline: 3px solid var(--accent);
     }
 
+    .column.drop-before {
+      border-left: 4px solid var(--accent);
+    }
+
+    .column.drop-after {
+      border-right: 4px solid var(--accent);
+    }
+
+    /* A column's handle: drag it to move the column, ✕ to delete it. Only shown in edit mode */
+    .col-bar {
+      display: none;
+    }
+
+    body.editing .col-bar {
+      display: flex;
+      align-items: center;
+      margin-bottom: var(--gap);
+      padding: 0 0.3rem;
+      border: 1px dashed var(--accent);
+      border-radius: 6px;
+      color: var(--muted);
+      font-size: 0.75rem;
+      cursor: grab;
+    }
+
+    body.editing .col-bar .del {
+      display: inline;
+    }
+
     details.section.drop-before {
       border-top: 4px solid var(--accent);
     }
@@ -325,7 +354,7 @@
       </svg>
     </a>
     <a href="" title="Reload">NewwwTab</a>
-    <button id="edit" type="button" title="Edit mode: click a link or section title to rename it, drag a link or a section title to move it, ✕ deletes a link or a section, ＋ adds a section or a column. Alt+click opens the data file at that line.">✏️</button>
+    <button id="edit" type="button" title="Edit mode: click a link or section title to rename it, drag a link or a section title to move it, drag a column by its handle, ✕ deletes a link, a section or a column, ＋ adds a section or a column. Alt+click opens the data file at that line.">✏️</button>
     <a id="bookmarklet" class="src" title="Drag me to your bookmarks bar. Click the bookmark on any page to copy it as a NewwwTab link."
       href="javascript:(()=>{const t='- '+document.title.split(/ [-|–—] /)[0].trim()+' '+location.href;navigator.clipboard.writeText(t).then(()=>alert('Copied:\n'+t),()=>prompt('Copy this:',t))})()">📌 +NewwwTab</a>
   </h1>
@@ -341,7 +370,7 @@
     const API_URL = `https://api.github.com/repos/theo-armour/sandbox/contents/0-apps/newww-tab/${ DATA_URL }`;
     const BRANCH = 'main';
     const SETTINGS_KEY = 'newwwtab-settings';
-    const DRAGGABLES = 'ul.links li, details.section > summary'; // what can be dragged in edit mode
+    const DRAGGABLES = 'ul.links li, details.section > summary, .col-bar'; // what can be dragged in edit mode
     const state = { editing: false, hoverTimer: null, lines: [], drag: null };
     // Kept in this browser only: a GitHub token, and which sections you have opened or closed (by title)
     const settings = { token: '', open: {} };
@@ -470,6 +499,23 @@
       for ( const col of columns ) {
         const colEl = document.createElement( 'div' );
         colEl.className = 'column';
+
+        // Shown in edit mode: a handle to drag the column by, with a ✕ to delete it.
+        // A column with no ## line of its own in the data file gets none.
+        if ( col.line ) {
+          const bar = document.createElement( 'div' );
+          bar.className = 'col-bar';
+          bar.textContent = '⋮⋮ column';
+          bar.title = 'Drag to move this column';
+          bar.draggable = state.editing;
+          bar.dataset.col = col.line;
+          bar.dataset.name = col.title;
+          bar.dataset.sections = col.sections.length;
+          bar.dataset.links = col.sections.reduce( ( sum, sec ) => sum + sec.items.length, 0 );
+          bar.appendChild( delButton( 'Delete this column and everything in it' ) );
+          colEl.dataset.col = col.line;
+          colEl.appendChild( bar );
+        }
 
         if ( col.title ) {
           const h2 = document.createElement( 'h2' );
@@ -656,19 +702,29 @@
 
     // A section is its ### line and everything under it, up to the next ## or ### heading.
     // Returns the index just past the section that starts at index `start`.
-    const sectionEnd = ( lines, start ) => {
-      const next = lines.findIndex( ( line, i ) => i > start && /^###?\s/.test( line ) );
+    const sectionEnd = ( lines, start ) => blockEnd( lines, start, /^###?\s/ );
+
+    // A column is its ## line and everything under it, up to the next ## heading
+    const columnEnd = ( lines, start ) => blockEnd( lines, start, /^##\s/ );
+
+    const blockEnd = ( lines, start, heading ) => {
+      const next = lines.findIndex( ( line, i ) => i > start && heading.test( line ) );
       if ( next >= 0 ) return next;
       return lines[ lines.length - 1 ] === '' ? lines.length - 1 : lines.length; // keep the file's final newline in place
     };
 
     // Moves the whole section that starts at line `from` to just before or after the section at line `anchor`
-    const moveSection = ( lines, from, anchor, after ) => {
+    const moveSection = ( lines, from, anchor, after ) => moveBlock( lines, from, anchor, after, sectionEnd );
+
+    // The same for a whole column
+    const moveColumn = ( lines, from, anchor, after ) => moveBlock( lines, from, anchor, after, columnEnd );
+
+    const moveBlock = ( lines, from, anchor, after, endOf ) => {
       const start = from - 1;
-      const end = sectionEnd( lines, start );
+      const end = endOf( lines, start );
       const block = lines.slice( start, end );
-      if ( block[ block.length - 1 ] !== '' ) block.push( '' ); // a blank line keeps sections apart in the file
-      const to = after ? sectionEnd( lines, anchor - 1 ) : anchor - 1;
+      if ( block[ block.length - 1 ] !== '' ) block.push( '' ); // a blank line keeps blocks apart in the file
+      const to = after ? endOf( lines, anchor - 1 ) : anchor - 1;
       if ( to >= start && to <= end ) return lines; // already there
       const rest = [ ...lines.slice( 0, start ), ...lines.slice( end ) ];
       rest.splice( to > start ? to - ( end - start ) : to, 0, ...block );
@@ -795,6 +851,18 @@
       if ( sum ) startRename( sum );
     };
 
+    // "1 link", "2 links"
+    const count = ( n, word ) => `${ n } ${ word }${ Number( n ) === 1 ? '' : 's' }`;
+
+    // Takes a whole column, with its sections and links, out of the data file, after asking
+    const deleteColumn = ( bar ) => {
+      const { col, name, sections, links } = bar.dataset;
+      const line = Number( col );
+      if ( !confirm( `Delete this column, with its ${ count( sections, 'section' ) } and ${ count( links, 'link' ) }?` ) ) return;
+      const edit = lines => [ ...lines.slice( 0, line - 1 ), ...lines.slice( columnEnd( lines, line - 1 ) ) ];
+      tryEdit( [ line ], edit, `NewwwTab: delete column "${ name }"` );
+    };
+
     // Takes a whole section, title and links, out of the data file, after asking
     const deleteSection = async ( sum ) => {
       const name = sum.querySelector( 'span' ).textContent;
@@ -816,7 +884,9 @@
       if ( del ) {
         event.preventDefault(); // the ✕ of a section title must not fold the section
         const li = del.closest( 'li' );
-        return li ? deleteLink( li ) : deleteSection( del.closest( 'summary' ) );
+        const sum = del.closest( 'summary' );
+        if ( li ) return deleteLink( li );
+        return sum ? deleteSection( sum ) : deleteColumn( del.closest( '.col-bar' ) );
       }
       if ( add ) return add.classList.contains( 'add-column' ) ? addColumn() : addSection( Number( add.dataset.after ) );
       const el = event.target.closest( '[data-line]' );
@@ -860,6 +930,13 @@
     // A section lands before or after another section. A link lands before or after another link,
     // or, over a section title, at the end of that section.
     const dropTarget = ( event, kind ) => {
+      if ( kind === 'column' ) {
+        const colEl = event.target.closest( '.column[data-col]' );
+        if ( !colEl ) return null;
+        const box = colEl.getBoundingClientRect();
+        const after = event.clientX > box.left + box.width / 2; // columns sit side by side, so left or right half
+        return { el: colEl, anchor: Number( colEl.dataset.col ), after, mark: after ? 'drop-after' : 'drop-before' };
+      }
       if ( kind === 'section' ) {
         const det = event.target.closest( 'details.section' );
         if ( !det ) return null;
@@ -886,8 +963,10 @@
       const from = event.target.nodeType === 1 ? event.target : event.target.parentElement;
       const el = from.closest( DRAGGABLES );
       if ( !state.editing || !el || from.tagName === 'INPUT' ) return;
-      const kind = el.tagName === 'LI' ? 'link' : 'section';
-      state.drag = { kind, line: Number( el.dataset.line ), name: el.querySelector( 'a:not(.gh), span' ).textContent };
+      const kind = el.tagName === 'LI' ? 'link' : el.tagName === 'SUMMARY' ? 'section' : 'column';
+      state.drag = kind === 'column'
+        ? { kind, line: Number( el.dataset.col ), name: el.dataset.name }
+        : { kind, line: Number( el.dataset.line ), name: el.querySelector( 'a:not(.gh), span' ).textContent };
       event.dataTransfer.effectAllowed = 'move';
       ( kind === 'link' ? el : el.parentElement ).classList.add( 'dragging' );
     };
@@ -956,8 +1035,8 @@
       }
       const { line, name } = state.drag;
       if ( target.anchor === line ) return;
-      const move = kind === 'section' ? moveSection : moveLine;
-      const what = kind === 'section' ? 'section ' : '';
+      const move = { link: moveLine, section: moveSection, column: moveColumn }[ kind ];
+      const what = kind === 'link' ? '' : `${ kind } `;
       tryEdit( [ line, target.anchor ], lines => move( lines, line, target.anchor, target.after ), `NewwwTab: move ${ what }"${ name }"` );
     };
 

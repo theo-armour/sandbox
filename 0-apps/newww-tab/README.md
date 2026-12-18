@@ -17,6 +17,7 @@ Links live in `newwwtab-data-default.md`.
 * In edit mode, click **＋ section** at the foot of a column to add an empty section there. Its title opens for editing at once. Fill it by dragging links onto its title.
 * In edit mode, point at a section title and click the ✕ at its right to delete the whole section, links included. It asks first, and says how many links will go.
 * In edit mode, click **＋ column** at the right of the board to add a column. It comes with one empty section, whose title opens for editing. A column's own `##` title is never shown, so it is written as `## New column` in the file.
+* In edit mode, each column has a dashed **⋮⋮ column** handle at its top. Drag it onto the left half of another column to land before it, or the right half to land after it. Click the ✕ on the handle to delete the column with everything in it. It asks first, and says how many sections and links will go.
 * To add a page, drag a link from another tab or window (a link on a page, or the icon at the left of the address bar) onto the board. This works with or without edit mode. Drop it above or below a link, or on a section title to put it at the end of that section. Its name opens for editing at once: shorten it and press Enter, or press Escape to keep the name it came with.
   * Each rename, move, addition or deletion is a commit to the data file on GitHub, so every browser sees it. Run `git pull` before editing the file by hand.
   * The first save in a browser asks for a GitHub token. Make one at GitHub → Settings → Developer settings → Fine-grained tokens: repository access "Only select repositories" → `sandbox`; permission Contents → Read and write. The token is kept in that browser's localStorage.
@@ -35,6 +36,7 @@ Links live in `newwwtab-data-default.md`.
 * Edit mode deletes a link (✕ at its right, with a confirmation) and adds a section (＋ section at the foot of a column)
 * Each browser remembers which sections you opened or closed
 * Edit mode deletes a section (✕ at the right of its title, with a confirmation) and adds a column (＋ column at the right of the board)
+* Edit mode moves and deletes columns: each has a handle at its top to drag, with a ✕
 * Alt+click still opens the data file at that line
 
 ### 2026-10-21
