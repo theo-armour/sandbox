@@ -221,7 +221,7 @@
 
 ### + MorGoog
 - g store https://store.google.com/
-- g payments https://payments.google.com/
+- g payment https://payments.google.com/
 - g chat https://chat.google.com/
 - g design https://design.google/
 - g experimt https://experiments.withgoogle.com/experiments
