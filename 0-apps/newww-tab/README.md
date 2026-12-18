@@ -2,6 +2,14 @@
 
 * https://theo-armour.github.io/sandbox/0-apps/newww-tab/
 
+## Column widths
+
+Each column is as wide as its longest link name or section title, so shortening the longest name in a column makes that column narrower and leaves room for more columns. Names in closed sections count too, so a column does not jump when a section opens. Two limits in `:root` at the top of the file: `--col-width` is the widest a column may be (longer names are cut with …) and `--col-min` the narrowest.
+
+## Scratch pad
+
+The small text box in the title bar is a place to park text: type, cut, copy and paste as you like. It saves as you type and stays in that browser until you clear it, so text pasted in one tab is there in the next new tab. Drag its corner to make it bigger. It is never sent to GitHub.
+
 ## Open and closed sections
 
 Click a section title to open or close it. Each browser remembers your choice for the next visit. A section you have never clicked follows the data file: `### + Title` starts open, `### - Title` starts closed. Hovering a closed section still opens it for a peek without changing what is remembered.
@@ -37,6 +45,9 @@ Links live in `newwwtab-data-default.md`.
 * Each browser remembers which sections you opened or closed
 * Edit mode deletes a section (✕ at the right of its title, with a confirmation) and adds a column (＋ column at the right of the board)
 * Edit mode moves and deletes columns: each has a handle at its top to drag, with a ✕
+* Code cleanup: the board is built by small functions (link, section, column), repeated code is shared, and a dropped link must be an `http`, `https` or `file` address
+* Scratch pad in the title bar: a small text box that keeps its text in the browser
+* Each column shrinks to its longest name, up to the old fixed width
 * Alt+click still opens the data file at that line
 
 ### 2026-10-21
