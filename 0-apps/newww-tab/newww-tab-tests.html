@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="revised" content="2026-12-18 06:40">
+  <title>NewwwTab tests</title>
+  <style>
+    body { font-family: ui-monospace, Consolas, monospace; }
+    iframe { width: 100%; height: 60vh; border: 1px solid #ccc; }
+  </style>
+</head>
+
+<body>
+
+  <h1>🧪 NewwwTab tests</h1>
+  <p>Tests <b id="which"></b> against a pretend GitHub: nothing is committed. Add <code>?app=newww-tab.html</code> to test the release.</p>
+  <pre id="out">running…</pre>
+  <iframe id="app"></iframe>
+
+  <script>
+    // Which file to test: the working copy unless ?app= names another
+    const APP = new URLSearchParams( location.search ).get( 'app' ) || 'newww-tab-dev.html';
+    const SETTINGS_KEY = 'newwwtab-settings';
+    const out = [];
+    const ok = ( name, pass ) => out.push( `${ pass ? 'PASS' : 'FAIL' } ${ name }` );
+    const wait = ( ms ) => new Promise( resolve => setTimeout( resolve, ms ) );
+    const pressKey = ( w, el, key ) => el.dispatchEvent( new w.KeyboardEvent( 'keydown', { key, bubbles: true } ) );
+
+    // A pretend GitHub that holds the data file in memory. Anything not sent to GitHub's address is counted.
+    const fakeGitHub = ( w, text ) => {
+      const gh = { text, sha: 1, puts: [], outside: 0 };
+      const toBase64 = w.eval( 'toBase64' );
+      const fromBase64 = w.eval( 'fromBase64' );
+      w.fetch = async ( url, options = {} ) => {
+        if ( !String( url ).startsWith( 'https://api.github.com/' ) ) {
+          gh.outside++;
+          return new Response( '', { status: 404 } );
+        }
+        if ( options.method !== 'PUT' ) {
+          return new Response( JSON.stringify( { content: toBase64( gh.text ), sha: `s${ gh.sha }` } ), { status: 200 } );
+        }
+        const body = JSON.parse( options.body );
+        if ( body.sha !== `s${ gh.sha }` ) return new Response( '{"message":"sha"}', { status: 409 } );
+        gh.text = fromBase64( body.content );
+        gh.sha++;
+        gh.puts.push( body.message );
+        return new Response( '{}', { status: 200 } );
+      };
+      return gh;
+    };
+
+    const runTests = async ( w, d ) => {
+      const gh = fakeGitHub( w, w.eval( 'state.lines' ).join( '\n' ) );
+      const lines = () => gh.text.split( '\n' );
+      const error = () => d.getElementById( 'error' ).textContent;
+      const firstLink = () => d.querySelector( 'details[open] ul.links li' );
+      w.confirm = () => true;
+      w.eval( "settings.token = 'test'" ); // in memory only, so no token prompt appears
+
+      ok( 'board draws', d.querySelectorAll( '.column' ).length > 3 && d.querySelectorAll( 'ul.links li' ).length > 20 );
+      ok( 'no error on load', error() === '' );
+      const stamp = d.querySelector( 'meta[name="newwwtab-release"]' ).content;
+      ok( `release stamp shows: ${ stamp }`, /^(dev|r\d+)$/.test( stamp ) && d.getElementById( 'release' ).textContent === stamp );
+      ok( 'columns sized', [ ...d.querySelectorAll( '.column' ) ].every( col => col.style.width.endsWith( 'px' ) ) );
+      ok( 'nothing draggable before edit mode', !d.querySelector( '[draggable="true"]' ) );
+
+      d.getElementById( 'edit' ).click();
+      ok( 'edit mode on', d.body.classList.contains( 'editing' ) && !!d.querySelector( 'li[draggable="true"]' ) );
+
+      // Rename a link
+      let li = firstLink();
+      const renamedLine = Number( li.dataset.line );
+      let before = lines();
+      li.querySelector( 'a:not(.gh), span' ).click();
+      li.querySelector( 'input.rename' ).value = 'zzrenamed';
+      pressKey( w, li.querySelector( 'input.rename' ), 'Enter' );
+      await wait( 300 );
+      const changed = lines().filter( ( line, i ) => line !== before[ i ] ).length;
+      ok( 'rename commits one line', gh.puts.length === 1 && changed === 1 && lines()[ renamedLine - 1 ].includes( 'zzrenamed' ) );
+      ok( 'rename shows on board', d.querySelector( `li[data-line="${ renamedLine }"]` ).textContent.includes( 'zzrenamed' ) );
+
+      // Drag the first link of a section to just below the second
+      const pair = [ ...d.querySelectorAll( 'details[open] ul.links' ) ].find( ul => ul.children.length > 2 ).children;
+      const [ a, b ] = pair;
+      const lineA = Number( a.dataset.line );
+      const textA = lines()[ lineA - 1 ];
+      const textB = lines()[ b.dataset.line - 1 ];
+      const box = b.getBoundingClientRect();
+      const dataTransfer = new w.DataTransfer();
+      const drag = ( type, el, y ) => el.dispatchEvent( new w.DragEvent( type, { bubbles: true, cancelable: true, dataTransfer, clientX: box.left + 5, clientY: y } ) );
+      drag( 'dragstart', a, 0 );
+      drag( 'dragover', b, box.bottom - 1 );
+      drag( 'drop', b, box.bottom - 1 );
+      drag( 'dragend', a, 0 );
+      await wait( 300 );
+      ok( 'drag moves a link', lines()[ lineA - 1 ] === textB && lines()[ lineA ] === textA );
+
+      // Delete a link
+      li = firstLink();
+      before = lines();
+      const gone = before[ li.dataset.line - 1 ];
+      li.querySelector( '.del' ).click();
+      await wait( 300 );
+      ok( 'delete link', lines().length === before.length - 1 && !lines().includes( gone ) );
+
+      // Add a section, then a column, then delete that column
+      d.querySelector( '.add-section:not(.add-column)' ).click();
+      await wait( 300 );
+      ok( 'add section', lines().filter( line => line === '### + New section' ).length === 1 && !!d.querySelector( 'summary input.rename' ) );
+      pressKey( w, d.querySelector( 'summary input.rename' ), 'Escape' );
+      const columns = d.querySelectorAll( '.column' ).length;
+      d.querySelector( '.add-column' ).click();
+      await wait( 300 );
+      ok( 'add column', d.querySelectorAll( '.column' ).length === columns + 1 && lines().includes( '## New column' ) );
+      pressKey( w, d.querySelector( 'summary input.rename' ), 'Escape' );
+      const bars = d.querySelectorAll( '.col-bar' );
+      bars[ bars.length - 1 ].querySelector( '.del' ).click();
+      await wait( 300 );
+      ok( 'delete column', d.querySelectorAll( '.column' ).length === columns && !lines().includes( '## New column' ) );
+
+      // A link dropped in from outside
+      const droppedLink = w.eval( 'droppedLink' );
+      const drop = ( url ) => droppedLink( { getData: type => type === 'text/uri-list' ? url : '' } );
+      ok( 'outside link read', drop( 'https://www.example.com/a' ).name === 'example.com' );
+      ok( 'javascript: address refused', drop( 'javascript://x' ) === null );
+
+      // The file changed on GitHub since the page was drawn: the edit must be refused
+      gh.text = gh.text.replace( 'zzrenamed', 'changed-elsewhere' );
+      const puts = gh.puts.length;
+      d.querySelector( `li[data-line="${ renamedLine }"] .del` ).click();
+      await wait( 300 );
+      ok( 'stale edit refused', gh.puts.length === puts && error().includes( 'has changed on GitHub' ) );
+
+      ok( 'every save went to GitHub only', gh.outside === 0 );
+      d.getElementById( 'edit' ).click();
+      ok( 'edit mode off', !d.body.classList.contains( 'editing' ) && !d.querySelector( '[draggable="true"]' ) );
+    };
+
+    const onAppLoad = async ( event ) => {
+      const w = event.target.contentWindow;
+      const d = event.target.contentDocument;
+      const savedSettings = localStorage.getItem( SETTINGS_KEY ); // put back afterwards, whatever the tests do
+      w.addEventListener( 'error', e => out.push( `FAIL script error: ${ e.message }` ) );
+      try {
+        await wait( 1500 ); // time for the app to load its data
+        await runTests( w, d );
+      } catch ( err ) {
+        out.push( `FAIL tests stopped: ${ err.message }` );
+      }
+      if ( savedSettings === null ) localStorage.removeItem( SETTINGS_KEY );
+      else localStorage.setItem( SETTINGS_KEY, savedSettings );
+      const fails = out.filter( line => line.startsWith( 'FAIL' ) ).length;
+      out.push( '', `PASS ${ out.length - fails }  FAIL ${ fails }` );
+      document.getElementById( 'out' ).textContent = out.join( '\n' );
+    };
+
+    document.getElementById( 'which' ).textContent = APP;
+    const app = document.getElementById( 'app' );
+    app.addEventListener( 'load', onAppLoad );
+    app.src = APP;
+  </script>
+
+</body>
+
+</html>

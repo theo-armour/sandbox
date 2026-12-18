@@ -2,6 +2,18 @@
 
 * https://theo-armour.github.io/sandbox/0-apps/newww-tab/
 
+A home page and new-tab page: columns of sections of short links, in one HTML file. The links live in a Markdown file, and the page edits that file itself: rename, drag, add and delete, each saved as a commit to GitHub so every browser shows the same links.
+
+## Releases
+
+The page my browsers open, `newww-tab.html`, is a release: it only changes when I type `release` in a chat with an AI agent. Changes are made and tried out in `newww-tab-dev.html`, the working copy. The small `r1` or `dev` beside the page title says which one is showing.
+
+* `release` tests the working copy, copies it over `newww-tab.html` with the next number, and keeps a frozen copy in `releases/`
+* `rollback rN` puts an earlier release back
+* `newww-tab-tests.html` runs the tests against a pretend GitHub: open it in a browser, nothing is committed
+* Both copies edit the same data file, so links changed while trying out the working copy are really changed
+* The steps are written out in [AGENTS.md](AGENTS.md)
+
 ## Column widths
 
 Each column is as wide as its longest link name or section title, so shortening the longest name in a column makes that column narrower and leaves room for more columns. Names in closed sections count too, so a column does not jump when a section opens. Two limits in `:root` at the top of the file: `--col-width` is the widest a column may be (longer names are cut with …) and `--col-min` the narrowest.
@@ -34,8 +46,9 @@ Links live in `newwwtab-data-default.md`.
 
 ## Changelog
 
-### 2026-12-18
+### r1 — 2026-12-18
 
+* Release system: a working copy, numbered releases in `releases/`, a tests page, and the release number beside the title
 * Tidy-up: ＋ column now works on an empty data file, small code cleanups, old dated backups pruned
 * Removed the 📌 +NewwwTab bookmarklet button: dragging a link in replaces it
 

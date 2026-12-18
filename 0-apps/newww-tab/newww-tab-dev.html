@@ -4,7 +4,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="revised" content="2026-12-17 19:18">
+  <meta name="revised" content="2026-12-18 06:27">
+  <meta name="newwwtab-release" content="dev">
   <title>NewwwTab</title>
   <link rel="icon" href="./favicon-newww-tab.svg" type="image/svg+xml">
   <style>
@@ -20,7 +21,8 @@
       --hover-bg: #eef3fb;
       --gh-bg: #eaecef;
       --gh-fg: #586069;
-      --col-width: 6.75rem;
+      --col-width: 6.75rem; /* the widest a column may be; each one shrinks to its longest text */
+      --col-min: 4rem;
       --gap: 0.3rem;
     }
 
@@ -91,11 +93,13 @@
       padding-bottom: 0.5rem;
     }
 
+    /* fitColumns() in the script sets each column's width to its longest text, within these limits */
     .column {
-      flex: 0 0 var(--col-width);
+      flex: 0 0 auto;
+      min-width: var(--col-min);
+      max-width: var(--col-width);
       display: flex;
       flex-direction: column;
-      gap: 0; /* var(--gap); */
     }
 
     details.section {
@@ -193,6 +197,10 @@
       white-space: pre-wrap;
     }
 
+    #error:empty {
+      display: none;
+    }
+
     #edit {
       background: none;
       border: 0;
@@ -204,14 +212,6 @@
 
     body.editing #edit {
       background: var(--accent);
-    }
-
-    #bookmarklet {
-      display: none;
-    }
-
-    body.editing #bookmarklet {
-      display: inline;
     }
 
     body.editing ul.links li,
@@ -344,10 +344,6 @@
       line-height: 1.3;
       resize: both;
     }
-
-    #error:empty {
-      display: none;
-    }
   </style>
 </head>
 
@@ -362,9 +358,8 @@
       </svg>
     </a>
     <a href="" title="Reload">NewwwTab</a>
+    <span id="release" class="src" title="Release: dev is the working copy, rN a release"></span>
     <button id="edit" type="button" title="Edit mode: click a link or section title to rename it, drag a link or a section title to move it, drag a column by its handle, ✕ deletes a link, a section or a column, ＋ adds a section or a column. Alt+click opens the data file at that line.">✏️</button>
-    <a id="bookmarklet" class="src" title="Drag me to your bookmarks bar. Click the bookmark on any page to copy it as a NewwwTab link."
-      href="javascript:(()=>{const t='- '+document.title.split(/ [-|–—] /)[0].trim()+' '+location.href;navigator.clipboard.writeText(t).then(()=>alert('Copied:\n'+t),()=>prompt('Copy this:',t))})()">📌 +NewwwTab</a>
     <textarea id="scratch" rows="1" spellcheck="false" placeholder="scratch pad" aria-label="Scratch pad"
       title="Scratch pad: park text here to cut, copy and paste. It stays in this browser until you clear it."></textarea>
   </h1>
@@ -382,6 +377,7 @@
     const SETTINGS_KEY = 'newwwtab-settings';
     const DRAGGABLES = 'ul.links li, details.section > summary, .col-bar'; // what can be dragged in edit mode
     const NEW_SECTION = '### + New section'; // the data file line of a section just added
+    const NAME = 'a:not(.gh), span'; // the element holding a link's name or a section's title
     const state = { editing: false, hoverTimer: null, lines: [], drag: null };
     // Kept in this browser only: a GitHub token, which sections you have opened or closed (by title),
     // and the text in the scratch pad
@@ -569,7 +565,7 @@
     const columnBar = ( col ) => {
       const bar = document.createElement( 'div' );
       bar.className = 'col-bar';
-      bar.textContent = '⋮⋮ column';
+      bar.textContent = '⋮⋮'; // kept short so it fits the narrowest column
       bar.title = 'Drag to move this column';
       bar.draggable = state.editing;
       bar.dataset.col = col.line;
@@ -661,6 +657,20 @@
       sections().forEach( ( det, i ) => {
         if ( wasOpenByTitle.has( title( det ) ) ) det.open = wasOpenByTitle.get( title( det ) );
         else if ( i in wasOpen ) det.open = wasOpen[ i ];
+      } );
+      fitColumns();
+    };
+
+    // Makes each column as wide as its longest link or section title, and no wider.
+    // Closed sections are opened for the measuring, so a column does not jump when one opens later.
+    const fitColumns = () => {
+      document.querySelectorAll( '.column' ).forEach( colEl => {
+        const closed = [ ...colEl.querySelectorAll( 'details.section:not([open])' ) ];
+        closed.forEach( det => { det.open = true; } );
+        colEl.style.width = 'max-content';
+        const width = Math.ceil( colEl.getBoundingClientRect().width ) + 1; // a spare pixel, so no name is cut by rounding
+        colEl.style.width = `${ width }px`;
+        closed.forEach( det => { det.open = false; } );
       } );
     };
 
@@ -784,7 +794,7 @@
     // Turns a link's text or a section title into a text box. Enter saves; Escape or clicking away cancels.
     const startRename = ( el ) => {
       if ( el.querySelector( 'input' ) ) return;
-      const target = el.querySelector( 'a:not(.gh), span' );
+      const target = el.querySelector( NAME );
       const oldName = target.textContent;
       const input = document.createElement( 'input' );
       input.className = 'rename';
@@ -823,7 +833,7 @@
 
     // Takes a link's line out of the data file, after asking
     const deleteLink = ( li ) => {
-      const name = li.querySelector( 'a:not(.gh), span' ).textContent;
+      const name = li.querySelector( NAME ).textContent;
       const line = Number( li.dataset.line );
       if ( !confirm( `Delete "${ name }"?` ) ) return;
       tryEdit( [ line ], lines => lines.filter( ( text, i ) => i !== line - 1 ), `NewwwTab: delete "${ name }"` );
@@ -831,7 +841,7 @@
 
     // Puts new lines into the file at index `at`, with blank lines around them so blocks stay apart
     const insertBlock = ( lines, at, block ) => {
-      const before = isBlank( lines[ at - 1 ] ) ? [] : [ '' ];
+      const before = at === 0 || isBlank( lines[ at - 1 ] ) ? [] : [ '' ];
       const behind = at < fileEnd( lines ) && !isBlank( lines[ at ] ) ? [ '' ] : [];
       return [ ...lines.slice( 0, at ), ...before, ...block, ...behind, ...lines.slice( at ) ];
     };
@@ -970,7 +980,7 @@
       const el = from.closest( DRAGGABLES );
       if ( !state.editing || !el || from.tagName === 'INPUT' ) return;
       const kind = el.tagName === 'LI' ? 'link' : el.tagName === 'SUMMARY' ? 'section' : 'column';
-      const named = el.querySelector( 'a:not(.gh), span' ); // a column has no name
+      const named = el.querySelector( NAME ); // a column has no name
       state.drag = { kind, line: Number( el.dataset.line || el.dataset.col ), name: named ? named.textContent : '' };
       event.dataTransfer.effectAllowed = 'move';
       ( kind === 'link' ? el : el.parentElement ).classList.add( 'dragging' ); // dims the whole section or column
@@ -1052,24 +1062,6 @@
       document.querySelectorAll( '.dragging' ).forEach( el => el.classList.remove( 'dragging' ) );
     };
 
-    // The bookmarklet is meant to be dragged to the bookmarks bar, not clicked here
-    const onBookmarkletClick = ( event ) => {
-      event.preventDefault();
-      alert( 'Drag 📌 +NewwwTab to your bookmarks bar.\nThen click that bookmark on any page to copy it as a NewwwTab link.' );
-    };
-
-    document.getElementById( 'edit' ).addEventListener( 'click', toggleEditing );
-    document.getElementById( 'bookmarklet' ).addEventListener( 'click', onBookmarkletClick );
-    // Drags are watched on the whole page, so one that starts anywhere here is known not to come from outside
-    document.addEventListener( 'dragstart', onDragStart );
-    document.addEventListener( 'dragend', onDragEnd );
-
-    const board = document.getElementById( 'board' );
-    board.addEventListener( 'click', onBoardClick );
-    board.addEventListener( 'dragover', onDragOver );
-    board.addEventListener( 'dragleave', onDragLeave );
-    board.addEventListener( 'drop', onDrop );
-
     // The scratch pad saves as you type
     const onScratchInput = ( event ) => {
       settings.scratch = event.target.value;
@@ -1084,11 +1076,24 @@
       scratch.value = settings.scratch;
     };
 
+    document.getElementById( 'edit' ).addEventListener( 'click', toggleEditing );
+    // Drags are watched on the whole page, so one that starts anywhere here is known not to come from outside
+    document.addEventListener( 'dragstart', onDragStart );
+    document.addEventListener( 'dragend', onDragEnd );
+
+    const board = document.getElementById( 'board' );
+    board.addEventListener( 'click', onBoardClick );
+    board.addEventListener( 'dragover', onDragOver );
+    board.addEventListener( 'dragleave', onDragLeave );
+    board.addEventListener( 'drop', onDrop );
+
     const scratch = document.getElementById( 'scratch' );
     loadSettings();
     scratch.value = settings.scratch;
     scratch.addEventListener( 'input', onScratchInput );
     window.addEventListener( 'storage', onStorage );
+    // Shows which release this is, read from the meta tag in the head
+    document.getElementById( 'release' ).textContent = document.querySelector( 'meta[name="newwwtab-release"]' ).content;
     init();
   </script>
 
