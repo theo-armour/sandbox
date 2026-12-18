@@ -321,7 +321,7 @@
 
 ## Snippets & Orgs
 
-### + Snips & Orgs
+### + Snips&Orgs
 - anthro https://www.anthropic.com/conjectures
 - [g](https://github.com/theo-armour/sandbox/tree/main/0-apps/notesy/notesy.html) notesy https://theo-armour.github.io/sandbox/0-apps/notesy/notesy.html
 - read me https://theo-armour.github.io/sandbox/0-apps/notesy/notesy.html#https://api.github.com/repos/theo-armour/pages/contents/00-snippets/README.md
