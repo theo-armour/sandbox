@@ -187,7 +187,6 @@
 
 ### + New section
 - en.wikipedia.org https://en.wikipedia.org/wiki/Anatomy_of_a_Fall
-- en.wikipedia.org https://en.wikipedia.org/wiki/Anatomy_of_a_Fall
 
 ## Google
 
