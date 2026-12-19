@@ -186,7 +186,7 @@
 - outlook https://outlook.live.com
 
 ### + New section
-- en.wikipedia.org https://en.wikipedia.org/wiki/Anatomy_of_a_Fall
+- Anatomy of a Fall https://en.wikipedia.org/wiki/Anatomy_of_a_Fall
 
 ## Google
 
