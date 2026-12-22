@@ -356,5 +356,5 @@
 
 
 ### + New
-- anthro https://www.anthropic.com/conjectures
+- anthropic https://www.anthropic.com/conjectures
 
