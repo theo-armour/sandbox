@@ -357,4 +357,5 @@
 
 ### + New
 - anthropic https://www.anthropic.com/conjectures
+- openai.com https://openai.com/index/voyager/
 
