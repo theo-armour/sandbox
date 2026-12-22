@@ -154,7 +154,6 @@
 
 
 ### + New!
-- theo-arm https://theo-armour.github.io/sandbox/0-apps/newww-tab/newww-tab.html
 - wikicity https://news.ycombinator.com/item?id=50947153
 
 ## AI
