@@ -186,7 +186,6 @@
 - outlook https://outlook.live.com
 
 ### + New section
-- Anatomy of a Fall https://en.wikipedia.org/wiki/Anatomy_of_a_Fall
 
 ## Google
 
@@ -358,4 +357,5 @@
 ### + New
 - anthropic https://www.anthropic.com/conjectures
 - voyager.o.ai https://openai.com/index/voyager/
+- Anatomy of a Fall https://en.wikipedia.org/wiki/Anatomy_of_a_Fall
 
