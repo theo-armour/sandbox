@@ -154,7 +154,6 @@
 
 
 ### + New!
-- wikicity https://news.ycombinator.com/item?id=50947153
 
 ## AI
 
@@ -355,4 +354,5 @@
 - anthropic https://www.anthropic.com/conjectures
 - voyager.o.ai https://openai.com/index/voyager/
 - Anatomy of a Fall https://en.wikipedia.org/wiki/Anatomy_of_a_Fall
+- wikicity https://news.ycombinator.com/item?id=50947153
 
