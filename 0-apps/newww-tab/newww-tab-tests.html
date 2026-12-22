@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="revised" content="2026-12-18 06:40">
+  <meta name="revised" content="2026-12-22 01:26">
   <title>NewwwTab tests</title>
   <style>
     body { font-family: ui-monospace, Consolas, monospace; }
@@ -52,6 +52,14 @@
     };
 
     const runTests = async ( w, d ) => {
+      // The copy beside the page may have Windows line endings, which GitHub's copy does not
+      const realFetch = w.fetch;
+      const loaded = w.eval( 'state.lines' ).length;
+      w.fetch = async () => new Response( w.eval( 'state.lines' ).join( '\r\n' ) );
+      await w.eval( 'init' )();
+      w.fetch = realFetch;
+      ok( 'Windows line endings dropped on load', w.eval( 'state.lines' ).length === loaded && !w.eval( 'state.lines' ).some( line => line.endsWith( '\r' ) ) );
+
       const gh = fakeGitHub( w, w.eval( 'state.lines' ).join( '\n' ) );
       const lines = () => gh.text.split( '\n' );
       const error = () => d.getElementById( 'error' ).textContent;
@@ -106,9 +114,11 @@
       ok( 'delete link', lines().length === before.length - 1 && !lines().includes( gone ) );
 
       // Add a section, then a column, then delete that column
+      const newSections = () => lines().filter( line => line === '### + New section' ).length;
+      const sectionsBefore = newSections(); // the data file may already hold one
       d.querySelector( '.add-section:not(.add-column)' ).click();
       await wait( 300 );
-      ok( 'add section', lines().filter( line => line === '### + New section' ).length === 1 && !!d.querySelector( 'summary input.rename' ) );
+      ok( 'add section', newSections() === sectionsBefore + 1 && !!d.querySelector( 'summary input.rename' ) );
       pressKey( w, d.querySelector( 'summary input.rename' ), 'Escape' );
       const columns = d.querySelectorAll( '.column' ).length;
       d.querySelector( '.add-column' ).click();
@@ -136,6 +146,27 @@
       ok( 'every save went to GitHub only', gh.outside === 0 );
       d.getElementById( 'edit' ).click();
       ok( 'edit mode off', !d.body.classList.contains( 'editing' ) && !d.querySelector( '[draggable="true"]' ) );
+
+      // A link from outside, dropped on the blank part of a section with no links, outside edit mode
+      d.querySelector( '.add-section:not(.add-column)' ).click();
+      await wait( 300 );
+      pressKey( w, d.querySelector( 'summary input.rename' ), 'Escape' );
+      const empty = [ ...d.querySelectorAll( 'details.section' ) ].find( det => !det.querySelector( 'li' ) );
+      empty.open = true;
+      const title = empty.querySelector( 'summary' );
+      const titleLine = Number( title.dataset.line );
+      const outside = new w.DataTransfer();
+      outside.setData( 'text/uri-list', 'https://www.example.com/a' );
+      const dropOutside = ( type ) => {
+        const event = new w.DragEvent( type, { bubbles: true, cancelable: true, dataTransfer: outside } );
+        empty.querySelector( 'ul.links' ).dispatchEvent( event );
+        return event;
+      };
+      const allowed = dropOutside( 'dragover' ).defaultPrevented;
+      ok( 'empty section takes a drop, and shows it', allowed && title.classList.contains( 'drop-into' ) && w.getComputedStyle( title ).outlineStyle === 'solid' );
+      dropOutside( 'drop' );
+      await wait( 300 );
+      ok( 'link added to the empty section', lines()[ titleLine ] === '- example.com https://www.example.com/a' && error() === '' );
     };
 
     const onAppLoad = async ( event ) => {

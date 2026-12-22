@@ -46,6 +46,11 @@ Links live in `newwwtab-data-default.md`.
 
 ## Changelog
 
+### Unreleased
+
+* Fixed: the local copy refused every save ("has changed on GitHub") when it had read the data file beside it, because that file has Windows line endings
+* A section with no links takes a dropped link anywhere on it, not only on its title, and a title now lights up under a dragged link outside edit mode too
+
 ### r1 — 2026-12-18
 
 * Release system: a working copy, numbered releases in `releases/`, a tests page, and the release number beside the title
