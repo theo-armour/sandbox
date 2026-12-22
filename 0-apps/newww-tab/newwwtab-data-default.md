@@ -153,10 +153,6 @@
 
 
 
-### + New!
-- theo-arm https://theo-armour.github.io/sandbox/0-apps/newww-tab/newww-tab.html
-- news.ycombinator.com https://news.ycombinator.com/item?id=50947153
-
 ## AI
 
 ### + AI
@@ -184,9 +180,6 @@
 - ms365 https://office.com
 - onedrv https://onedrive.live.com
 - outlook https://outlook.live.com
-
-### + New section
-- Anatomy of a Fall https://en.wikipedia.org/wiki/Anatomy_of_a_Fall
 
 ## Google
 
@@ -356,6 +349,8 @@
 
 
 ### + New
-- anthro https://www.anthropic.com/conjectures
+- anthropic https://www.anthropic.com/conjectures
+- voyager.o.ai https://openai.com/index/voyager/
+- Anatomy of a Fall https://en.wikipedia.org/wiki/Anatomy_of_a_Fall
+- wikicity https://news.ycombinator.com/item?id=50947153
 
-### + New section
