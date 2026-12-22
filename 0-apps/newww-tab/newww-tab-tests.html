@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="revised" content="2026-12-22 01:26">
+  <meta name="revised" content="2026-12-21 19:41">
   <title>NewwwTab tests</title>
   <style>
     body { font-family: ui-monospace, Consolas, monospace; }
@@ -71,6 +71,8 @@
       ok( 'no error on load', error() === '' );
       const stamp = d.querySelector( 'meta[name="newwwtab-release"]' ).content;
       ok( `release stamp shows: ${ stamp }`, /^(dev|r\d+)$/.test( stamp ) && d.getElementById( 'release' ).textContent === stamp );
+      const when = d.querySelector( 'meta[name="revised"]' ).content;
+      ok( 'release tooltip shows its date and time', /^\d{4}-\d\d-\d\d \d\d:\d\d$/.test( when ) && d.getElementById( 'release' ).title.endsWith( when ) );
       ok( 'columns sized', [ ...d.querySelectorAll( '.column' ) ].every( col => col.style.width.endsWith( 'px' ) ) );
       ok( 'nothing draggable before edit mode', !d.querySelector( '[draggable="true"]' ) );
 

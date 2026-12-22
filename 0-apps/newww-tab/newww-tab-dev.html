@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="revised" content="2026-12-22 01:26">
+  <meta name="revised" content="2026-12-21 19:41">
   <meta name="newwwtab-release" content="dev">
   <title>NewwwTab</title>
   <link rel="icon" href="./favicon-newww-tab.svg" type="image/svg+xml">
@@ -361,7 +361,7 @@
       </svg>
     </a>
     <a href="" title="Reload">NewwwTab</a>
-    <span id="release" class="src" title="Release: dev is the working copy, rN a release"></span>
+    <span id="release" class="src"></span>
     <button id="edit" type="button" title="Edit mode: click a link or section title to rename it, drag a link or a section title to move it, drag a column by its handle, ✕ deletes a link, a section or a column, ＋ adds a section or a column. Alt+click opens the data file at that line.">✏️</button>
     <textarea id="scratch" rows="1" spellcheck="false" placeholder="scratch pad" aria-label="Scratch pad"
       title="Scratch pad: park text here to cut, copy and paste. It stays in this browser until you clear it."></textarea>
@@ -1099,8 +1099,12 @@
     scratch.value = settings.scratch;
     scratch.addEventListener( 'input', onScratchInput );
     window.addEventListener( 'storage', onStorage );
-    // Shows which release this is, read from the meta tag in the head
-    document.getElementById( 'release' ).textContent = document.querySelector( 'meta[name="newwwtab-release"]' ).content;
+    // Shows which release this is, with its date and time as a tooltip. Both are read from meta tags in the head:
+    // `release` sets `revised` to the time of the release
+    const meta = ( name ) => document.querySelector( `meta[name="${ name }"]` ).content;
+    const release = document.getElementById( 'release' );
+    release.textContent = meta( 'newwwtab-release' );
+    release.title = `${ release.textContent === 'dev' ? 'Working copy, last changed' : 'Released' } ${ meta( 'revised' ) }`;
     init();
   </script>
 

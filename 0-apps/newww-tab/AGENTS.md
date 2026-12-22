@@ -10,7 +10,7 @@ NewwwTab is Theo's home page and new-tab page, used all day in every browser. Th
 - `newww-tab-tests.html`: the tests. They load the app in a frame and talk to a pretend GitHub, so nothing is committed.
 - `newwwtab-data-default.md`: the links. Both the working copy and the release read and write this one file on GitHub, so an edit made while trying out the working copy is a real edit.
 
-The release stamp is the `<meta name="newwwtab-release">` tag in the head. The page shows it beside its title.
+The release stamp is the `<meta name="newwwtab-release">` tag in the head. The page shows it beside its title, with the `revised` date and time as its tooltip.
 
 ## Every change
 
@@ -35,7 +35,7 @@ Theo types them in chat; the agent runs the whole step and reports back.
 | Command | Does |
 | --- | --- |
 | `test` | Runs the tests on the working copy and reports the `PASS / FAIL` line |
-| `release` | 1. Runs the tests on the working copy: stop unless `FAIL 0`. 2. The next number N is one more than the highest in `releases/`. 3. Copies `newww-tab-dev.html` to `releases/newww-tab-rN.html` with the stamp changed from `dev` to `rN`, then copies that file over `newww-tab.html`. 4. Runs the tests with `?app=newww-tab.html`: stop unless `FAIL 0` and the stamp reads `rN`. 5. In the README changelog, renames `### Unreleased` to `### rN — YYYY-MM-DD`. 6. Stages the changes (`git add`) and hands off |
+| `release` | 1. Runs the tests on the working copy: stop unless `FAIL 0`. 2. The next number N is one more than the highest in `releases/`. 3. Copies `newww-tab-dev.html` to `releases/newww-tab-rN.html` with the stamp changed from `dev` to `rN` and `<meta name="revised">` set to the time of the release (Pacific, `YYYY-MM-DD HH:MM`: the page shows it as the tooltip of the release number), then copies that file over `newww-tab.html`. 4. Runs the tests with `?app=newww-tab.html`: stop unless `FAIL 0` and the stamp reads `rN`. 5. In the README changelog, renames `### Unreleased` to `### rN — YYYY-MM-DD`. 6. Stages the changes (`git add`) and hands off |
 | `rollback rN` | Copies `releases/newww-tab-rN.html` over `newww-tab.html`, tests it, stages it. The working copy is left alone |
 
 No git commits, pushes or tags: Theo commits in VS Code. A release is live once he pushes and Pages rebuilds.

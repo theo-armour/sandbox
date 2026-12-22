@@ -6,7 +6,7 @@ A home page and new-tab page: columns of sections of short links, in one HTML fi
 
 ## Releases
 
-The page my browsers open, `newww-tab.html`, is a release: it only changes when I type `release` in a chat with an AI agent. Changes are made and tried out in `newww-tab-dev.html`, the working copy. The small `r1` or `dev` beside the page title says which one is showing.
+The page my browsers open, `newww-tab.html`, is a release: it only changes when I type `release` in a chat with an AI agent. Changes are made and tried out in `newww-tab-dev.html`, the working copy. The small `r1` or `dev` beside the page title says which one is showing; point at it to see when that release was made.
 
 * `release` tests the working copy, copies it over `newww-tab.html` with the next number, and keeps a frozen copy in `releases/`
 * `rollback rN` puts an earlier release back
@@ -46,8 +46,9 @@ Links live in `newwwtab-data-default.md`.
 
 ## Changelog
 
-### Unreleased
+### r2 — 2026-12-21
 
+* Point at the release number beside the title to see the date and time of that release
 * Fixed: the local copy refused every save ("has changed on GitHub") when it had read the data file beside it, because that file has Windows line endings
 * A section with no links takes a dropped link anywhere on it, not only on its title, and a title now lights up under a dragged link outside edit mode too
 
