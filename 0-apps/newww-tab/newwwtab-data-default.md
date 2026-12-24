@@ -240,6 +240,7 @@
 - plaud https://web.plaud.ai/
 - raindrop https://app.raindrop.io/my/-1
 - dropbox https://dropbox.com/home
+- thinkingmachines.ai https://thinkingmachines.ai/news/inkling-interaction/
 - spotify https://www.spotify.com/
 - flickr https://flickr.com/
 - evernote https://evernote.com/Home.action
