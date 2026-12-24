@@ -30,7 +30,7 @@
 - [g](https://github.com/theo-armour/2026-ta-gh-io-refactor/) t2026 Ref https://theo-armour.github.io/2026-ta-gh-io-refactor
 - [g](https://github.com/theo-armour/wikitheo) wikitheo https://theo-armour.github.io/wikitheo/
 - [g]( https://github.com/Julia-Morgan-Building/) jmb https://julia-morgan-building.github.io/
-- koudacheff.github.io https://koudacheff.github.io/#documents/tomazov-grafy-nirody-nieroth-guide.md
+- koudacheff https://koudacheff.github.io/#documents/tomazov-grafy-nirody-nieroth-guide.md
 
 ### - ta apps
 - [g](https://github.com/theo-armour/sandbox/tree/main/0-apps/newww-tab) newTab https://theo-armour.github.io/sandbox/0-apps/newww-tab/
