@@ -315,6 +315,14 @@
 - xls https://1drv.ms/x/s!ArJ-RZ9B4UhDzOxNalqGdbMK8F97dA?e=p49UHF
 - resdir https://1drv.ms/b/s!ArJ-RZ9B4UhDzOxGlz6HYF0kYMpFwA?e=Lh8FYs
 
+### + New
+- ninthelegy https://poetrysociety.org/poems/ninth-elegy
+- thinkingmachines https://thinkingmachines.ai/news/inkling-interaction/
+- anthropic https://www.anthropic.com/conjectures
+- voyager.o.ai https://openai.com/index/voyager/
+- Anatomy of a Fall https://en.wikipedia.org/wiki/Anatomy_of_a_Fall
+- wikicity https://news.ycombinator.com/item?id=50947153
+
 ## Snippets & Orgs
 
 ### + Snips
@@ -348,12 +356,4 @@
 - gh https://github.com/plain-JavaScript/plain-JavaScript.github.io
 - gh https://github.com/plain-JavaScript/awesome-list
 
-
-### + New
-- ninthelegy https://poetrysociety.org/poems/ninth-elegy
-- thinkingmachines https://thinkingmachines.ai/news/inkling-interaction/
-- anthropic https://www.anthropic.com/conjectures
-- voyager.o.ai https://openai.com/index/voyager/
-- Anatomy of a Fall https://en.wikipedia.org/wiki/Anatomy_of_a_Fall
-- wikicity https://news.ycombinator.com/item?id=50947153
 
