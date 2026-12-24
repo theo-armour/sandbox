@@ -240,7 +240,6 @@
 - plaud https://web.plaud.ai/
 - raindrop https://app.raindrop.io/my/-1
 - dropbox https://dropbox.com/home
-- thinkingmachines https://thinkingmachines.ai/news/inkling-interaction/
 - spotify https://www.spotify.com/
 - flickr https://flickr.com/
 - evernote https://evernote.com/Home.action
@@ -351,6 +350,7 @@
 
 
 ### + New
+- thinkingmachines https://thinkingmachines.ai/news/inkling-interaction/
 - anthropic https://www.anthropic.com/conjectures
 - voyager.o.ai https://openai.com/index/voyager/
 - Anatomy of a Fall https://en.wikipedia.org/wiki/Anatomy_of_a_Fall
