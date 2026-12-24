@@ -305,7 +305,6 @@
 - newlettr https://heritage-happenings.github.io/happenings-issues/newsletter.html
 - wp-sflp https://en.wikipedia.org/wiki/Draft:San_Francisco_Ladies_Protection_and_Relief_Society
 - granucci https://EverEverLand.github.io/granucci/
-- ninthelegy https://poetrysociety.org/poems/ninth-elegy
 
 ### + hertmore
 - flr plans https://heritage-happenings.github.io/pages/reference/2024-05-happenings-floor-plans.pdf
@@ -351,6 +350,7 @@
 
 
 ### + New
+- ninthelegy https://poetrysociety.org/poems/ninth-elegy
 - thinkingmachines https://thinkingmachines.ai/news/inkling-interaction/
 - anthropic https://www.anthropic.com/conjectures
 - voyager.o.ai https://openai.com/index/voyager/
