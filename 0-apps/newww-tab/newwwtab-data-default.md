@@ -317,6 +317,7 @@
 
 ### + New
 - ninthelegy https://poetrysociety.org/poems/ninth-elegy
+- groups.io https://groups.io/g/armour-peeps
 - thinkingmachines https://thinkingmachines.ai/news/inkling-interaction/
 - anthropic https://www.anthropic.com/conjectures
 - voyager.o.ai https://openai.com/index/voyager/
