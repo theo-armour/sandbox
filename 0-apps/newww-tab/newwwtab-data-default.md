@@ -31,7 +31,7 @@
 - [g](https://github.com/theo-armour/wikitheo) wikitheo https://theo-armour.github.io/wikitheo/
 - [g]( https://github.com/Julia-Morgan-Building/) jmb https://julia-morgan-building.github.io/
 - [g](https://github.com/koudacheff) koudacheff https://koudacheff.github.io/
-- [g](https://github.com/koudacheff/private) -private https://koudacheff.github.io//private
+- [g](https://github.com/koudacheff/koudacheff-private) -private https://koudacheff.github.io/koudacheff-private
 
 ### - ta apps
 - [g](https://github.com/theo-armour/sandbox/tree/main/0-apps/newww-tab) newTab https://theo-armour.github.io/sandbox/0-apps/newww-tab/
