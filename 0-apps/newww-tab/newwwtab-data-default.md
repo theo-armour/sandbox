@@ -103,6 +103,7 @@
 ### + News
 - links https://theo-armour.github.io/sandbox/#0-apps/links/links.md
 - Brutalist https://brutalist.report/
+- theo-armour.github.io https://theo-armour.github.io/sandbox/#0-apps/rss/index.html
 - nytimes https://nytimes.com/
 - chronic https://www.sfchronicle.com/
 - googN https://news.google.com/
