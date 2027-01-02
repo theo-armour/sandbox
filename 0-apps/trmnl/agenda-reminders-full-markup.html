@@ -1,0 +1,228 @@
+<!-- TRMNL ~ Agenda Reminders plugin ~ Full layout markup ~ 2027-01-01
+     Paste all of this into Edit Markup > Full. It looks the same as the desk page, 0-agenda-reminders1.html. -->
+<style>
+#ar-root {
+  --ink: #000;
+  --paper: #fff;
+  /* Same sizes as the desk page: about 28px on the 800 x 480 TRMNL screen. */
+  --text-size: min(5.9vh, 3.5vw);
+  --heading-size: 1.15em;
+  --rule: 0.12em solid var(--ink);
+  color: var(--ink);
+  background: var(--paper);
+  font-family: Consolas, "Courier New", monospace;
+  font-size: var(--text-size);
+  /* Bold all over: easier to read on the e-ink screen from across the room. */
+  font-weight: bold;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+#ar-root, #ar-root * { box-sizing: border-box; }
+
+/* The reminders and the corner share the stage; the tip of the day sits under it. */
+#ar-stage {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+
+#ar-reminders {
+  height: 100%;
+  padding: 0.3em 0.5em;
+  overflow: hidden;
+}
+
+.ar-line {
+  line-height: 1.1;
+  margin-bottom: 0.06em;
+}
+
+.ar-heading { font-size: var(--heading-size); }
+
+/* The current slot, on the top line: white on black so the eye lands on it first. */
+.ar-now span {
+  padding: 0 0.3em;
+  color: var(--paper);
+  background: var(--ink);
+}
+
+/* Every heading after the first gets a line above it. */
+.ar-ruled {
+  border-top: var(--rule);
+  margin-top: 0.2em;
+  padding-top: 0.15em;
+}
+
+#ar-corner {
+  position: absolute;
+  right: 0.3em;
+  bottom: 0.15em;
+  padding: 0 0.3em;
+  background: var(--paper);
+}
+
+/* The time, twice the size, on top of the reminders in the top right corner. */
+#ar-clock {
+  position: absolute;
+  top: 0;
+  right: 0.1em;
+  padding: 0 0.15em;
+  font-size: 2em;
+  line-height: 1.05;
+  background: var(--paper);
+}
+
+/* Tip of the day: a white-on-black strip along the bottom. Empty until a tip has loaded. */
+#ar-tip {
+  padding: 0.12em 0.5em;
+  line-height: 1.1;
+  color: var(--paper);
+  background: var(--ink);
+}
+
+#ar-tip:empty { display: none; }
+</style>
+
+<div id="ar-root">
+  <div id="ar-stage">
+    <div id="ar-reminders"></div>
+    <div id="ar-clock"></div>
+    <div id="ar-corner"></div>
+  </div>
+  <div id="ar-tip"></div>
+</div>
+
+<script>
+// Shows agenda reminders, starting at the slot for the current Pacific time and carrying on
+// into the following slots until there is no room for another line.
+// The time sits big in the top right corner; the date and the San Francisco temperature in the bottom right.
+// "content" is the reminders file from GitHub, base64 encoded. TRMNL fills it in.
+
+// Open-Meteo: free, no key. The coordinates are San Francisco.
+const WEATHER_URL = "https://api.open-meteo.com/v1/forecast?latitude=37.80&longitude=-122.44&current=temperature_2m&temperature_unit=fahrenheit";
+// The index of my "100 Tips on Aging" cards, in the public pages repo. One tip title a day.
+const TIPS_URL = "https://raw.githubusercontent.com/theo-armour/pages/main/04-health-and-fitness/100-tips-on-aging/README.md";
+const ZONE = "America/Los_Angeles";
+const ONE_DAY = 24 * 60 * 60 * 1000;
+
+const state = { b64: "{{ content | strip_newlines }}", sections: [], tips: [], temperature: "" };
+
+const decode = (b64) => new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
+
+// Turns minutes since midnight into a clock time like "8:00pm" or "12:20pm".
+const clock = (minutes) => {
+  const hour = Math.floor(minutes / 60);
+  const minute = String(minutes % 60).padStart(2, "0");
+  return (hour % 12 || 12) + ":" + minute + (hour < 12 ? "am" : "pm");
+};
+
+// A section starts at a heading like "## 09:15 Breakfast" (24-hour time in the file).
+const parseSections = (text) => {
+  const sections = [];
+  text.split(/\r?\n/).forEach((line) => {
+    const m = line.match(/^#{2,3} (\d\d):(\d\d) (.+)$/);
+    if (m) sections.push({ minutes: Number(m[1]) * 60 + Number(m[2]), title: m[3], lines: [] });
+    else if (sections.length && line.trim()) sections[sections.length - 1].lines.push(line.replace(/^\*\s*/, "• ").replace(/^#+\s*/, ""));
+  });
+  return sections.sort((a, b) => a.minutes - b.minutes);
+};
+
+const nowMinutes = () => {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: ZONE, hourCycle: "h23", hour: "2-digit", minute: "2-digit" }).formatToParts(new Date());
+  const get = (type) => Number(parts.find((p) => p.type === type).value);
+  return get("hour") * 60 + get("minute");
+};
+
+// Adds one line. Returns false, and takes the line back out, if it does not fit on the screen.
+const addLine = (box, text, className) => {
+  const div = document.createElement("div");
+  const span = document.createElement("span");
+  span.textContent = text;
+  div.appendChild(span);
+  div.className = "ar-line " + className;
+  box.appendChild(div);
+  if (box.scrollHeight <= box.clientHeight) return true;
+  div.remove();
+  return false;
+};
+
+const renderReminders = () => {
+  const box = document.getElementById("ar-reminders");
+  box.textContent = "";
+  const sections = state.sections;
+  if (!sections.length) { addLine(box, "No reminders yet: add the GitHub token in the plugin settings.", "ar-heading"); return; }
+  const now = nowMinutes();
+  const past = sections.filter((s) => s.minutes <= now);
+  const start = sections.indexOf(past[past.length - 1] || sections[sections.length - 1]);
+  // One flat list of lines: the current slot first, then the slots after it.
+  const items = [];
+  sections.forEach((unused, i) => {
+    const section = sections[(start + i) % sections.length];
+    items.push({ text: clock(section.minutes) + " " + section.title, className: i === 0 ? "ar-heading ar-now" : "ar-heading ar-ruled" });
+    section.lines.forEach((line) => items.push({ text: line, className: "" }));
+  });
+  items.every((item) => addLine(box, item.text, item.className));
+};
+
+// Top right: the time this screen was drawn, without am or pm, like "8:03".
+// Bottom right: like "Sun 12/13·50°F·10°C".
+const renderCorner = () => {
+  const now = new Date();
+  const weekday = now.toLocaleDateString("en-US", { timeZone: ZONE, weekday: "short" });
+  const date = now.toLocaleDateString("en-US", { timeZone: ZONE, month: "numeric", day: "numeric" });
+  document.getElementById("ar-clock").textContent = clock(nowMinutes()).slice(0, -2);
+  document.getElementById("ar-corner").textContent = weekday + " " + date + state.temperature;
+};
+
+// Days since 1970 on the Pacific calendar, so the tip changes at midnight here.
+const dayNumber = () => {
+  const ymd = new Date().toLocaleDateString("en-CA", { timeZone: ZONE });
+  return Math.floor(Date.parse(ymd + "T00:00:00Z") / ONE_DAY);
+};
+
+// The tip strip. Each day shows the next card title; after the last one it starts over.
+const renderTip = () => {
+  const tips = state.tips;
+  document.getElementById("ar-tip").textContent = tips.length ? "Tip: " + tips[dayNumber() % tips.length] : "";
+};
+
+// The tip goes first: its strip takes room from the reminders.
+const render = () => {
+  renderTip();
+  renderReminders();
+  renderCorner();
+};
+
+// If the weather service does not answer, the corner simply has no temperature.
+const loadWeather = () =>
+  fetch(WEATHER_URL)
+    .then((response) => response.json())
+    .then((data) => {
+      const f = data.current.temperature_2m;
+      const c = (f - 32) * 5 / 9;
+      state.temperature = "·" + Math.round(f) + "°F·" + Math.round(c) + "°C";
+    })
+    .catch(() => {})
+    .then(renderCorner);
+
+// Card titles are the index lines like "* [Sit less](exercise/08-sit-less.md)".
+// If the index cannot be read, the screen shows no tip strip.
+const loadTips = () =>
+  fetch(TIPS_URL)
+    .then((response) => (response.ok ? response.text() : ""))
+    .then((text) => {
+      state.tips = text.split(/\r?\n/)
+        .map((line) => line.match(/^\* \[(.+)\]\((?!\.\.)[^)]+\.md\)$/))
+        .filter(Boolean)
+        .map((m) => m[1]);
+    })
+    .catch(() => {})
+    .then(render);
+
+state.sections = state.b64 ? parseSections(decode(state.b64)) : [];
+render();
+loadWeather();
+loadTips();
+</script>
